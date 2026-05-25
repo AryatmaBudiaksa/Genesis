@@ -490,8 +490,32 @@ const GenesisApp = () => {
           <div className="p-4 w-64 flex flex-col h-full animate-fade-in">
             <div className="flex items-center justify-between mb-6">
               <div className="flex items-center gap-2">
-                <div className="w-8 h-8 bg-black dark:bg-white rounded-lg flex items-center justify-center text-white dark:text-black font-bold shadow-lg">
-                  G
+                <div className="w-8 h-8 flex items-center justify-center flex-shrink-0">
+                  <svg className="w-full h-full" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <defs>
+                      <linearGradient id="genesisGradSidebar" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stopColor="#3b82f6" />
+                        <stop offset="50%" stopColor="#60aaff" />
+                        <stop offset="100%" stopColor="#8b5cf6" />
+                      </linearGradient>
+                    </defs>
+                    <path 
+                      d="M26 16C26 21.5228 21.5228 26 16 26C10.4772 26 6 21.5228 6 16C6 10.4772 10.4772 6 16 6C19.3431 6 22.2868 7.6393 24.1002 10.1584" 
+                      stroke="url(#genesisGradSidebar)" 
+                      strokeWidth="2.5" 
+                      strokeLinecap="round" 
+                    />
+                    <path 
+                      d="M16 16H25" 
+                      stroke="url(#genesisGradSidebar)" 
+                      strokeWidth="2.5" 
+                      strokeLinecap="round" 
+                    />
+                    <path 
+                      d="M16 11L17.5 14.5L21 16L17.5 17.5L16 21L14.5 17.5L11 16L14.5 14.5L16 11Z" 
+                      fill="url(#genesisGradSidebar)" 
+                    />
+                  </svg>
                 </div>
                 <span className="font-semibold text-lg text-gray-900 dark:text-white">Genesis</span>
               </div>
@@ -733,12 +757,33 @@ const GenesisApp = () => {
             {currentView === 'home' ? (
               <div className="flex-1 flex flex-col items-center justify-center p-8 gap-6 max-w-3xl mx-auto w-full">
                 <div className="flex items-center gap-3.5 animate-fade-in mb-2">
-                  <svg className="w-[38px] h-[38px] flex-shrink-0 text-[#60aaff] animate-[spin_12s_linear_infinite]" viewBox="0 0 38 38" fill="none" xmlns="http://www.w3.org/2000/svg">
-                    <line x1="19" y1="2" x2="19" y2="36" stroke="currentColor" strokeWidth="4" strokeLinecap="round"/>
-                    <line x1="2" y1="19" x2="36" y2="19" stroke="currentColor" strokeWidth="4" strokeLinecap="round"/>
-                    <line x1="6.1" y1="6.1" x2="31.9" y2="31.9" stroke="currentColor" strokeWidth="4" strokeLinecap="round"/>
-                    <line x1="31.9" y1="6.1" x2="6.1" y2="31.9" stroke="currentColor" strokeWidth="4" strokeLinecap="round"/>
-                  </svg>
+                  <div className="w-[38px] h-[38px] flex-shrink-0">
+                    <svg className="w-full h-full" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+                      <defs>
+                        <linearGradient id="genesisGradHome" x1="0%" y1="0%" x2="100%" y2="100%">
+                          <stop offset="0%" stopColor="#3b82f6" />
+                          <stop offset="50%" stopColor="#60aaff" />
+                          <stop offset="100%" stopColor="#8b5cf6" />
+                        </linearGradient>
+                      </defs>
+                      <path 
+                        d="M26 16C26 21.5228 21.5228 26 16 26C10.4772 26 6 21.5228 6 16C6 10.4772 10.4772 6 16 6C19.3431 6 22.2868 7.6393 24.1002 10.1584" 
+                        stroke="url(#genesisGradHome)" 
+                        strokeWidth="2.5" 
+                        strokeLinecap="round" 
+                      />
+                      <path 
+                        d="M16 16H25" 
+                        stroke="url(#genesisGradHome)" 
+                        strokeWidth="2.5" 
+                        strokeLinecap="round" 
+                      />
+                      <path 
+                        d="M16 11L17.5 14.5L21 16L17.5 17.5L16 21L14.5 17.5L11 16L14.5 14.5L16 11Z" 
+                        fill="url(#genesisGradHome)" 
+                      />
+                    </svg>
+                  </div>
                   <h1 className="font-serif text-[40px] font-normal tracking-tight text-gray-900 dark:text-white leading-tight">
                     {greeting}, Creator
                   </h1>
@@ -778,24 +823,7 @@ const GenesisApp = () => {
                           <span>Gemini 3 Flash</span>
                           <ChevronDown size={12} className="stroke-[2]" />
                         </button>
-                        <button 
-                          className="w-8 h-8 rounded-lg flex items-center justify-center text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
-                          title="Voice input"
-                        >
-                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-4 h-4"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
-                        </button>
-                        <button 
-                          className="w-8 h-8 rounded-lg flex items-center justify-center text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
-                          title="Audio mode"
-                        >
-                          <div className="flex items-center gap-[2px]">
-                            <span className="block w-[3px] h-1.5 bg-currentColor rounded-sm animate-pulse" />
-                            <span className="block w-[3px] h-3 bg-currentColor rounded-sm animate-pulse" style={{ animationDelay: '150ms' }} />
-                            <span className="block w-[3px] h-2 bg-currentColor rounded-sm animate-pulse" style={{ animationDelay: '300ms' }} />
-                            <span className="block w-[3px] h-3.5 bg-currentColor rounded-sm animate-pulse" style={{ animationDelay: '450ms' }} />
-                            <span className="block w-[3px] h-2 bg-currentColor rounded-sm animate-pulse" style={{ animationDelay: '600ms' }} />
-                          </div>
-                        </button>
+                        <span className="w-[1px] h-4 bg-gray-200 dark:bg-white/10 mx-1" />
                         <button
                           onClick={() => handleSendMessage()}
                           className="p-1.5 bg-black dark:bg-white text-white dark:text-black hover:bg-gray-800 dark:hover:bg-gray-100 rounded-lg shadow-sm transition-colors cursor-pointer"
