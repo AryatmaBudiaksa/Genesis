@@ -417,3 +417,43 @@
 .animate-shimmer {
   animation: shimmer 3s infinite;
 }
+
+/* Animated gradient background and custom utilities from Claude UI Mockup */
+@keyframes gradientShift {
+  0%   { filter: hue-rotate(0deg)   brightness(1.00) saturate(1.0); }
+  25%  { filter: hue-rotate(20deg)  brightness(1.12) saturate(1.2); }
+  50%  { filter: hue-rotate(-15deg) brightness(0.95) saturate(1.3); }
+  75%  { filter: hue-rotate(30deg)  brightness(1.08) saturate(0.9); }
+  100% { filter: hue-rotate(-5deg)  brightness(1.05) saturate(1.1); }
+}
+
+.theme-claude-gradient {
+  background:
+    radial-gradient(ellipse 75% 55% at 10%  5%,  rgba(20,  40, 180, 0.75) 0%, transparent 55%),
+    radial-gradient(ellipse 60% 50% at 88%  8%,  rgba(0,  120, 255, 0.70) 0%, transparent 50%),
+    radial-gradient(ellipse 65% 55% at 50%  90%, rgba(0,  180, 255, 0.60) 0%, transparent 55%),
+    radial-gradient(ellipse 50% 45% at 85%  85%, rgba(80, 160, 255, 0.55) 0%, transparent 50%),
+    radial-gradient(ellipse 55% 45% at 5%   85%, rgba(10,  60, 200, 0.60) 0%, transparent 50%),
+    radial-gradient(ellipse 70% 40% at 50%  45%, rgba(0,   90, 220, 0.45) 0%, transparent 60%),
+    linear-gradient(160deg, #010818 0%, #041535 30%, #062040 55%, #030f28 80%, #010612 100%);
+  animation: gradientShift 14s ease-in-out infinite alternate;
+}
+
+/* Glassmorphism custom classes */
+.dark-glass {
+  background: rgba(15, 10, 30, 0.55);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+}
+
+.dark-glass-hover {
+  transition: background-color 0.2s, border-color 0.2s, box-shadow 0.2s;
+}
+
+.dark-glass-hover:hover {
+  background: rgba(96, 170, 255, 0.15);
+  border-color: rgba(96, 170, 255, 0.35);
+  box-shadow: 0 4px 20px rgba(60, 120, 255, 0.15);
+}
+
