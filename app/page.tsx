@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { MessageSquare, Package, Plus, Menu, X, Send, Image, Film, Layout, Code, Wand2, Play, RefreshCw, GitCompare, Trash2, Pencil, Check, Clock, BarChart3, Network, PieChart, Shapes, GitFork, Settings, User, ChevronDown, Sparkles, Maximize2, Minimize2, Copy, Download, MoreHorizontal, FileCode2, Eye, ThumbsUp, ThumbsDown, RotateCw, Bot } from 'lucide-react';
 import dynamic from 'next/dynamic';
+import ReactMarkdown from 'react-markdown';
 import { useChatStore } from '@/lib/store/chat-store';
 import { formatDate } from '@/lib/utils';
 import { SettingsModal } from '@/components/settings/SettingsModal';
@@ -329,20 +330,42 @@ const GenesisApp = () => {
       
       let type = 'canvas.js';
       let fileIcon = <FileCode2 size={13} className="text-[#60aaff]" />;
+      let rType: RendererType = 'p5';
       if (code.includes('// renderer: d3')) {
         type = 'visualization.js';
+        rType = 'd3';
       } else if (code.includes('// renderer: svg') || code.includes('<svg')) {
         type = 'illustration.svg';
+        rType = 'svg';
       } else if (code.includes('// renderer: mermaid') || code.includes('graph ') || code.includes('flowchart ')) {
         type = 'diagram.mmd';
+        rType = 'mermaid';
       }
-      
-      const codeLines = code.split('\n');
-      const previewCode = codeLines.slice(0, 4).join('\n') + (codeLines.length > 4 ? '\n...' : '');
 
       return (
         <div className="flex flex-col gap-2.5">
-          {textBefore && <div className="whitespace-pre-wrap text-sm leading-relaxed">{textBefore}</div>}
+          <style>{`
+            .preview-in-chat button {
+              display: none !important;
+            }
+          `}</style>
+          {textBefore && (
+            <div className="prose prose-sm dark:prose-invert max-w-none text-sm leading-relaxed text-left">
+              <ReactMarkdown 
+                components={{
+                  p: ({node, ...props}) => <p className="mb-2 last:mb-0" {...props} />,
+                  strong: ({node, ...props}) => <strong className="font-bold text-gray-900 dark:text-white" {...props} />,
+                  em: ({node, ...props}) => <em className="italic" {...props} />,
+                  ul: ({node, ...props}) => <ul className="list-disc pl-4 mb-2 space-y-1 text-left" {...props} />,
+                  ol: ({node, ...props}) => <ol className="list-decimal pl-4 mb-2 space-y-1 text-left" {...props} />,
+                  li: ({node, ...props}) => <li className="text-sm" {...props} />,
+                  code: ({node, ...props}) => <code className="bg-gray-100 dark:bg-white/10 px-1 py-0.5 rounded text-xs font-mono" {...props} />
+                }}
+              >
+                {textBefore}
+              </ReactMarkdown>
+            </div>
+          )}
           
           <div 
             onClick={() => {
@@ -354,25 +377,46 @@ const GenesisApp = () => {
               else if (type === 'diagram.mmd') setActiveRenderer('mermaid');
               else setActiveRenderer('p5');
             }}
-            className="border border-gray-200 dark:border-white/10 rounded-xl bg-[#090514] overflow-hidden text-gray-200 max-w-full font-mono text-[12px] cursor-pointer hover:border-[#60aaff]/35 transition-all shadow-md group/card"
+            className="border border-gray-200 dark:border-white/10 rounded-xl bg-white dark:bg-[#090514]/45 overflow-hidden text-gray-200 max-w-full font-mono text-[12px] cursor-pointer hover:border-[#60aaff]/35 transition-all shadow-md group/card"
           >
-            <div className="flex items-center justify-between px-3 py-2 bg-black/40 border-b border-white/5 select-none">
+            <div className="flex items-center justify-between px-3 py-2 bg-gray-50 dark:bg-black/40 border-b border-gray-200 dark:border-white/5 select-none">
               <div className="flex items-center gap-2">
                 {fileIcon}
-                <span className="font-semibold text-xs text-gray-300 group-hover/card:text-[#60aaff] transition-colors">{type}</span>
+                <span className="font-semibold text-xs text-gray-700 dark:text-gray-300 group-hover/card:text-[#60aaff] transition-colors">{type}</span>
                 <span className="text-[10px] bg-[#60aaff]/15 text-[#60aaff] px-1.5 py-0.5 rounded border border-[#60aaff]/30">v1</span>
               </div>
-              <Maximize2 size={12} className="text-gray-500 group-hover/card:text-gray-300 transition-colors" />
+              <Maximize2 size={12} className="text-gray-400 dark:text-gray-500 group-hover/card:text-gray-600 dark:group-hover/card:text-gray-300 transition-colors" />
             </div>
-            <div className="p-3 text-gray-400 opacity-85 select-none overflow-x-auto whitespace-pre font-mono text-left">
-              {previewCode}
+            
+            {/* Visual Preview Container */}
+            <div className="p-3 bg-white dark:bg-[#07030e]/30 rounded-b-xl overflow-hidden flex items-center justify-center min-h-[220px] max-h-[300px] relative select-none preview-in-chat">
+              {rType === 'd3' && <D3Canvas code={code} width={380} height={200} />}
+              {rType === 'svg' && <SVGCanvas code={code} width={380} height={200} />}
+              {rType === 'mermaid' && <MermaidCanvas code={code} width={380} height={200} />}
+              {rType === 'p5' && <P5Canvas code={code} width={380} height={200} />}
             </div>
           </div>
         </div>
       );
     }
     
-    return <div className="whitespace-pre-wrap text-sm leading-relaxed">{content}</div>;
+    return (
+      <div className="prose prose-sm dark:prose-invert max-w-none text-sm leading-relaxed text-left">
+        <ReactMarkdown 
+          components={{
+            p: ({node, ...props}) => <p className="mb-2 last:mb-0" {...props} />,
+            strong: ({node, ...props}) => <strong className="font-bold text-gray-900 dark:text-white" {...props} />,
+            em: ({node, ...props}) => <em className="italic" {...props} />,
+            ul: ({node, ...props}) => <ul className="list-disc pl-4 mb-2 space-y-1 text-left" {...props} />,
+            ol: ({node, ...props}) => <ol className="list-decimal pl-4 mb-2 space-y-1 text-left" {...props} />,
+            li: ({node, ...props}) => <li className="text-sm" {...props} />,
+            code: ({node, ...props}) => <code className="bg-gray-100 dark:bg-white/10 px-1 py-0.5 rounded text-xs font-mono" {...props} />
+          }}
+        >
+          {content}
+        </ReactMarkdown>
+      </div>
+    );
   };
 
   const startNewChat = () => {
