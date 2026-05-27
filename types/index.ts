@@ -112,7 +112,7 @@ export interface APIKeyConfig {
 }
 
 export interface UserPreferences {
-  theme: 'light' | 'dark' | 'system' | 'rose' | 'blue' | 'green' | 'purple' | 'custom';
+  theme: 'light' | 'dark' | 'system' | 'custom';
   customTheme?: {
     primary: string;
     background: string;

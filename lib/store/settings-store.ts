@@ -8,7 +8,7 @@ interface SettingsStore {
   
   // Preferences actions
   updatePreferences: (preferences: Partial<UserPreferences>) => void;
-  setTheme: (theme: 'light' | 'dark' | 'system' | 'rose' | 'blue' | 'green' | 'purple' | 'custom', customTheme?: { primary: string; background: string; foreground: string; accent: string }) => void;
+  setTheme: (theme: 'light' | 'dark' | 'system' | 'custom', customTheme?: { primary: string; background: string; foreground: string; accent: string }) => void;
   
   // API Keys actions
   addAPIKey: (config: APIKeyConfig) => void;

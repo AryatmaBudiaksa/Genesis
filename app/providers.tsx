@@ -45,8 +45,6 @@ export function Providers({ children }: { children: React.ReactNode }) {
       root.style.setProperty('--custom-background', preferences.customTheme.background);
       root.style.setProperty('--custom-foreground', preferences.customTheme.foreground);
       root.style.setProperty('--custom-accent', preferences.customTheme.accent);
-    } else if (['rose', 'blue', 'green', 'purple'].includes(theme)) {
-      root.classList.add(`theme-${theme}`);
     }
   }, [preferences.theme, preferences.customTheme]);
 

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import { MessageSquare, Package, Plus, Menu, X, Send, Image, Film, Layout, Code, Wand2, Play, RefreshCw, GitCompare, Trash2, Pencil, Check, Clock, BarChart3, Network, PieChart, Shapes, GitFork, Settings, User, ChevronDown, Sparkles, Maximize2, Minimize2, Copy, Download, MoreHorizontal, FileCode2, Eye, ThumbsUp, ThumbsDown, RotateCw, Bot } from 'lucide-react';
+import { MessageSquare, Package, Plus, Menu, X, Send, Image, Film, Layout, Code, Wand2, Play, RefreshCw, GitCompare, Trash2, Pencil, Check, Clock, BarChart3, Network, PieChart, Shapes, GitFork, Settings, User, ChevronDown, Sparkles, Maximize2, Minimize2, Copy, Download, MoreHorizontal, FileCode2, Eye, ThumbsUp, ThumbsDown, RotateCw, Bot, Images, PanelLeft, PanelRight } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import ReactMarkdown from 'react-markdown';
 import { useChatStore } from '@/lib/store/chat-store';
@@ -224,7 +224,7 @@ const GenesisApp = () => {
     setInputMessage('');
     setIsLoading(true);
     setCurrentView('chat');
-    setShowArtifact(true);
+    setShowArtifact(false);
 
     // Create chat in store if this is a new conversation
     let chatId = activeChatId;
@@ -277,6 +277,7 @@ const GenesisApp = () => {
           setEditableCode(extracted.code);
           setActiveRenderer(extracted.renderer);
           setActiveTab('preview');
+          setShowArtifact(true);
 
           // Save as artifact
           const chat = chatStore.chats.find(c => c.id === chatId);
@@ -464,12 +465,12 @@ const GenesisApp = () => {
       setEditableCode(lastCode);
       setPreviousCode(prevCode);
       setActiveRenderer(detectedRenderer);
-      setShowArtifact(true);
+      setShowArtifact(false);
     } else {
       setP5Code('');
       setEditableCode('');
       setPreviousCode('');
-      setShowArtifact(true);
+      setShowArtifact(false);
     }
   };
 
@@ -524,11 +525,14 @@ const GenesisApp = () => {
 
   return (
     <div className="flex h-screen bg-white dark:bg-[#000000] text-gray-900 dark:text-white relative overflow-hidden transition-colors duration-300">
+      {/* Animated fluid gradient background for light mode (Tahoe) */}
+      <div className="absolute inset-0 z-0 opacity-100 dark:opacity-0 transition-opacity duration-700 pointer-events-none theme-tahoe-light" />
+
       {/* Animated fluid gradient background for dark mode */}
       <div className="absolute inset-0 z-0 opacity-0 dark:opacity-100 transition-opacity duration-700 pointer-events-none theme-claude-gradient" />
 
       {/* Sidebar */}
-      <div className={`${sidebarOpen ? 'w-64' : 'w-14'} transition-all duration-300 border-r border-gray-200 dark:border-white/10 bg-gray-50 dark:bg-[#0a0514]/45 dark:backdrop-blur-xl overflow-hidden flex-shrink-0 flex flex-col z-20`}>
+      <div className={`${sidebarOpen ? 'w-64' : 'w-14'} transition-all duration-300 sidebar-panel overflow-hidden flex-shrink-0 flex flex-col z-20`}>
         {sidebarOpen ? (
           /* Expanded Sidebar */
           <div className="p-4 w-64 flex flex-col h-full animate-fade-in">
@@ -568,7 +572,7 @@ const GenesisApp = () => {
                 className="p-1.5 text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200 dark:hover:bg-white/10 rounded-lg transition-colors cursor-pointer"
                 title="Collapse sidebar"
               >
-                <X size={16} />
+                <PanelLeft size={18} />
               </button>
             </div>
 
@@ -576,7 +580,7 @@ const GenesisApp = () => {
             <div className="space-y-1 mb-4">
               <button
                 onClick={startNewChat}
-                className="w-full flex items-center gap-3 px-3 py-2 rounded-lg bg-black dark:bg-white text-white dark:text-black hover:bg-gray-800 dark:hover:bg-gray-100 transition-colors text-sm font-medium shadow-sm cursor-pointer"
+                className="w-full flex items-center gap-3 px-3 py-2 rounded-lg bg-[#1a6adf] hover:bg-[#1a6adf]/90 dark:bg-white text-white dark:text-black dark:hover:bg-gray-100 transition-colors text-sm font-medium shadow-sm cursor-pointer"
               >
                 <Plus size={18} />
                 <span>New Creation</span>
@@ -585,46 +589,46 @@ const GenesisApp = () => {
               <button
                 onClick={() => selectChat(sortedChats[0]?.id || '')}
                 disabled={sortedChats.length === 0}
-                className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-white/5 transition-colors text-sm cursor-pointer"
+                className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-[#3a6aaa] hover:text-[#0a1628] hover:bg-[#1a6adf]/14 dark:text-gray-300 dark:hover:text-white dark:hover:bg-white/5 transition-colors text-sm cursor-pointer"
               >
                 <MessageSquare size={18} />
                 <span>Chat History</span>
                 {hydrated && sortedChats.length > 0 && (
-                  <span className="ml-auto text-xs bg-gray-300/60 dark:bg-white/15 text-gray-700 dark:text-gray-300 px-1.5 py-0.5 rounded-full">{sortedChats.length}</span>
+                  <span className="ml-auto text-xs bg-gray-300/60 dark:bg-white/15 text-[#1a3a6b] dark:text-gray-300 px-1.5 py-0.5 rounded-full">{sortedChats.length}</span>
                 )}
               </button>
 
               <button
                 onClick={openGallery}
-                className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg transition-colors text-sm cursor-pointer ${currentView === 'gallery' ? 'bg-gray-200 dark:bg-white/10 font-medium text-gray-900 dark:text-white' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-white/5'}`}
+                className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg transition-colors text-sm cursor-pointer ${currentView === 'gallery' ? 'bg-[#1a6adf]/18 dark:bg-white/10 font-medium text-[#0a1628] dark:text-white shadow-sm' : 'text-[#3a6aaa] hover:text-[#0a1628] hover:bg-[#1a6adf]/14 dark:text-gray-300 dark:hover:text-white dark:hover:bg-white/5'}`}
               >
-                <Package size={18} />
-                <span>Artifacts</span>
+                <Images size={18} />
+                <span>Gallery</span>
                 {artifacts.length > 0 && (
-                  <span className="ml-auto text-xs bg-gray-300/60 dark:bg-white/15 text-gray-700 dark:text-gray-300 px-1.5 py-0.5 rounded-full">{artifacts.length}</span>
+                  <span className="ml-auto text-xs bg-gray-300/60 dark:bg-white/15 text-[#1a3a6b] dark:text-gray-300 px-1.5 py-0.5 rounded-full">{artifacts.length}</span>
                 )}
               </button>
             </div>
 
             {/* Sidebar Content - Always show chat history */}
-            <div className="border-t border-gray-200 dark:border-white/10 pt-4 flex-1 overflow-hidden flex flex-col">
-              <h3 className="text-xs font-semibold text-gray-400 dark:text-gray-500 mb-2 px-3 flex items-center gap-1">
+            <div className="border-t border-[#1e468c]/12 dark:border-white/10 pt-4 flex-1 overflow-hidden flex flex-col">
+              <h3 className="text-xs font-semibold text-[#3a6aaa] dark:text-gray-500 mb-2 px-3 flex items-center gap-1">
                 <Clock size={12} /> RECENT CREATIONS
               </h3>
               <div className="space-y-1 overflow-y-auto flex-1 pr-1">
                 {!hydrated ? (
-                  <div className="text-sm text-gray-400 px-3 py-2">Loading...</div>
+                  <div className="text-sm text-[#3a6aaa] dark:text-gray-400 px-3 py-2">Loading...</div>
                 ) : sortedChats.length === 0 ? (
-                  <div className="text-sm text-gray-400 px-3 py-6 text-center">
-                    <MessageSquare size={20} className="mx-auto mb-2 opacity-30" />
+                  <div className="text-sm text-[#3a6aaa] dark:text-gray-400 px-3 py-6 text-center">
+                     <MessageSquare size={20} className="mx-auto mb-2 opacity-30" />
                     <p>No chats yet</p>
                     <p className="text-xs mt-1">Start a new creation!</p>
                   </div>
                 ) : (
                   sortedChats.map(chat => (
                     <div
-                      key={chat.id}
-                      className={`group flex items-center gap-1 px-2 py-2 rounded-lg transition-colors cursor-pointer ${activeChatId === chat.id && currentView === 'chat' ? 'bg-gray-200 dark:bg-white/10 text-gray-900 dark:text-white' : 'text-gray-700 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-white/5'}`}
+                       key={chat.id}
+                       className={`group flex items-center gap-1 px-2 py-2 rounded-lg transition-colors cursor-pointer ${activeChatId === chat.id && currentView === 'chat' ? 'bg-[#1a6adf]/18 dark:bg-white/10 text-[#0a1628] dark:text-white shadow-sm' : 'text-[#3a6aaa] hover:text-[#0a1628] hover:bg-[#1a6adf]/14 dark:text-gray-400 dark:hover:bg-white/5'}`}
                     >
                       {renamingChatId === chat.id ? (
                         <div className="flex-1 flex items-center gap-1">
@@ -692,16 +696,43 @@ const GenesisApp = () => {
             {/* Panel toggle */}
             <button 
               onClick={() => setSidebarOpen(true)}
-              className="w-9 h-9 rounded-lg flex items-center justify-center text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-[#60aaff]/15 transition-all cursor-pointer"
+              className="group w-9 h-9 rounded-lg flex items-center justify-center text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-[#60aaff]/15 transition-all cursor-pointer relative"
               title="Expand sidebar"
             >
-              <Menu size={18} />
+              <PanelLeft size={18} className="hidden group-hover:block animate-fade-in" />
+              <div className="w-5.5 h-5.5 flex items-center justify-center block group-hover:hidden animate-fade-in">
+                <svg className="w-full h-full" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <defs>
+                    <linearGradient id="genesisGradSidebarCollapsed" x1="0%" y1="0%" x2="100%" y2="100%">
+                      <stop offset="0%" stopColor="#3b82f6" />
+                      <stop offset="50%" stopColor="#60aaff" />
+                      <stop offset="100%" stopColor="#8b5cf6" />
+                    </linearGradient>
+                  </defs>
+                  <path 
+                    d="M26 16C26 21.5228 21.5228 26 16 26C10.4772 26 6 21.5228 6 16C6 10.4772 10.4772 6 16 6C19.3431 6 22.2868 7.6393 24.1002 10.1584" 
+                    stroke="url(#genesisGradSidebarCollapsed)" 
+                    strokeWidth="2.5" 
+                    strokeLinecap="round" 
+                  />
+                  <path 
+                    d="M16 16H25" 
+                    stroke="url(#genesisGradSidebarCollapsed)" 
+                    strokeWidth="2.5" 
+                    strokeLinecap="round" 
+                  />
+                  <path 
+                    d="M16 11L17.5 14.5L21 16L17.5 17.5L16 21L14.5 17.5L11 16L14.5 14.5L16 11Z" 
+                    fill="url(#genesisGradSidebarCollapsed)" 
+                  />
+                </svg>
+              </div>
             </button>
             
             {/* New chat */}
             <button 
               onClick={startNewChat}
-              className="w-9 h-9 rounded-lg flex items-center justify-center text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-[#60aaff]/15 transition-all cursor-pointer"
+              className="w-9 h-9 rounded-lg flex items-center justify-center text-[#3a6aaa] hover:text-[#0a1628] hover:bg-[#1a6adf]/14 dark:text-gray-400 dark:hover:text-white dark:hover:bg-white/10 transition-all cursor-pointer"
               title="New Creation"
             >
               <Plus size={18} />
@@ -710,22 +741,22 @@ const GenesisApp = () => {
             {/* Chat History Icon */}
             <button 
               onClick={() => setSidebarOpen(true)}
-              className="w-9 h-9 rounded-lg flex items-center justify-center text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-[#60aaff]/15 transition-all cursor-pointer relative"
+              className="w-9 h-9 rounded-lg flex items-center justify-center text-[#3a6aaa] hover:text-[#0a1628] hover:bg-[#1a6adf]/14 dark:text-gray-400 dark:hover:text-white dark:hover:bg-white/10 transition-all cursor-pointer relative"
               title="Chat History"
             >
               <MessageSquare size={18} />
               {hydrated && sortedChats.length > 0 && (
-                <span className="absolute top-1 right-1 w-2 h-2 bg-[#60aaff] rounded-full" />
+                <span className="absolute top-1 right-1 w-2 h-2 bg-[#1a6adf] dark:bg-[#60aaff] rounded-full" />
               )}
             </button>
 
-            {/* Artifacts Gallery */}
+            {/* Gallery */}
             <button 
               onClick={openGallery}
-              className={`w-9 h-9 rounded-lg flex items-center justify-center transition-all cursor-pointer ${currentView === 'gallery' ? 'bg-[#60aaff]/15 text-[#60aaff] border border-[#60aaff]/20' : 'text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-[#60aaff]/15'}`}
-              title="Artifacts Gallery"
+              className={`w-9 h-9 rounded-lg flex items-center justify-center transition-all cursor-pointer ${currentView === 'gallery' ? 'bg-[#1a6adf]/18 text-[#0a1628] border border-[#1a6adf]/30 dark:bg-[#60aaff]/15 dark:text-[#60aaff] dark:border-[#60aaff]/20' : 'text-[#3a6aaa] hover:text-[#0a1628] hover:bg-[#1a6adf]/14 dark:text-gray-400 dark:hover:text-white dark:hover:bg-white/10'}`}
+              title="Gallery"
             >
-              <Package size={18} />
+              <Images size={18} />
             </button>
 
             <div className="flex-1" />
@@ -733,14 +764,14 @@ const GenesisApp = () => {
             {/* Settings */}
             <button 
               onClick={() => setIsSettingsOpen(true)}
-              className="w-9 h-9 rounded-lg flex items-center justify-center text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-[#60aaff]/15 transition-all cursor-pointer"
+              className="w-9 h-9 rounded-lg flex items-center justify-center text-[#3a6aaa] hover:text-[#0a1628] hover:bg-[#1a6adf]/14 dark:text-gray-400 dark:hover:text-white dark:hover:bg-white/10 transition-all cursor-pointer"
               title="Settings"
             >
               <Settings size={18} />
             </button>
 
             {/* Avatar */}
-            <div className="w-7 h-7 rounded-full bg-[#60aaff]/20 border border-[#60aaff]/40 flex items-center justify-center text-xs font-semibold text-[#60aaff] cursor-pointer" title="Account">
+            <div className="w-7 h-7 rounded-full bg-[#1a6adf]/20 border border-[#1a6adf]/40 dark:bg-[#60aaff]/20 dark:border-[#60aaff]/40 flex items-center justify-center text-xs font-semibold text-[#1a6adf] dark:text-[#60aaff] cursor-pointer" title="Account">
               C
             </div>
           </div>
@@ -749,55 +780,48 @@ const GenesisApp = () => {
 
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0 z-10 relative bg-transparent">
-        {/* Header */}
-        <div className="border-b border-gray-200 dark:border-white/10 p-4 flex items-center justify-between flex-shrink-0 bg-white/50 dark:bg-transparent backdrop-blur-md dark:backdrop-blur-none">
-          <div className="flex items-center gap-3">
-            {/* Show current chat title instead of toggle button */}
-            {activeChatId && currentView === 'chat' ? (
-              <span className="text-sm font-semibold text-gray-800 dark:text-gray-200 max-w-[180px] sm:max-w-[280px] truncate select-none">
-                {chatStore.chats.find(c => c.id === activeChatId)?.title || 'New Creation'}
-              </span>
-            ) : (
-              <span className="text-sm font-semibold text-gray-400 dark:text-gray-500 select-none">
-                Genesis AI
-              </span>
-            )}
-            <div className="flex items-center gap-1.5 bg-gray-100 dark:bg-white/5 border border-gray-200 dark:border-white/10 rounded-full px-3.5 py-1 text-xs text-gray-600 dark:text-gray-300 font-medium select-none">
-              <span>Free Plan</span>
-              <span className="text-gray-400 dark:text-gray-600">·</span>
-              <button 
-                onClick={() => setIsSettingsOpen(true)}
-                className="text-black dark:text-[#b8d4ff] hover:text-[#60aaff] hover:underline transition-all font-semibold cursor-pointer"
-              >
-                Upgrade
-              </button>
-            </div>
-          </div>
-          <div className="flex items-center gap-3 select-none">
-            <span className="text-xs text-gray-500 dark:text-gray-400">Powered by Gemini 3 Flash</span>
-            {p5Code && (
-              <button 
-                onClick={() => setShowArtifact(!showArtifact)}
-                className={`p-2 rounded-lg transition-colors cursor-pointer ${showArtifact ? 'bg-[#60aaff]/15 text-[#60aaff]' : 'text-gray-500 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-white/10'}`}
-                title="Toggle Preview Panel"
-              >
-                <Layout size={17} />
-              </button>
-            )}
-            <button 
-              onClick={() => setIsSettingsOpen(true)}
-              className="p-2 text-gray-500 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-white/10 rounded-lg transition-colors cursor-pointer"
-              title="Settings"
-            >
-              <Settings size={18} />
-            </button>
-          </div>
-        </div>
-
         {/* Content Area */}
-        <div className="flex-1 overflow-hidden flex bg-transparent">
+        <div className="flex-1 overflow-hidden flex bg-transparent relative">
+          {/* Floating Toggle Button to Open Sidescreen */}
+          {!showArtifact && p5Code && (
+            <button 
+              onClick={() => setShowArtifact(true)}
+              className="absolute right-4 top-4 z-20 p-2 bg-[#fffaf0]/80 dark:bg-[#0f0a1e]/85 border border-[#1e468c]/12 dark:border-white/10 rounded-lg hover:bg-gray-100 dark:hover:bg-white/10 text-gray-500 hover:text-gray-900 dark:hover:text-white transition-all cursor-pointer shadow-md backdrop-blur-md"
+              title="Open Preview Panel"
+            >
+              <PanelRight size={17} />
+            </button>
+          )}
+
           {/* Chat Area */}
           <div className={`flex-1 flex flex-col min-w-0 ${showArtifact && !isArtifactFullscreen ? 'w-1/2' : showArtifact && isArtifactFullscreen ? 'hidden' : 'w-full'} bg-transparent`}>
+            {/* Header */}
+            <div className="border-b border-[#1e468c]/12 dark:border-white/10 p-4 flex items-center justify-between flex-shrink-0 bg-[#fffaf0]/28 dark:bg-transparent backdrop-blur-md dark:backdrop-blur-none">
+              <div className="flex items-center gap-3">
+                {/* Show current chat title instead of toggle button */}
+                {activeChatId && currentView === 'chat' ? (
+                  <span className="text-sm font-semibold text-gray-800 dark:text-gray-200 max-w-[180px] sm:max-w-[280px] truncate select-none">
+                    {chatStore.chats.find(c => c.id === activeChatId)?.title || 'New Creation'}
+                  </span>
+                ) : (
+                  !sidebarOpen && (
+                    <span className="text-lg font-semibold text-slate-800 dark:text-white select-none">
+                      Genesis
+                    </span>
+                  )
+                )}
+                <div className="flex items-center gap-1.5 plan-badge-custom rounded-full px-3.5 py-1 text-xs font-medium select-none">
+                  <span>Free Plan</span>
+                  <span className="opacity-60">·</span>
+                  <button 
+                    onClick={() => setIsSettingsOpen(true)}
+                    className="text-[#1a5acc] dark:text-[#b8d4ff] hover:text-[#0a1628] dark:hover:text-white hover:underline transition-all font-semibold cursor-pointer"
+                  >
+                    Upgrade
+                  </button>
+                </div>
+              </div>
+            </div>
             {currentView === 'home' ? (
               <div className="flex-1 flex flex-col items-center justify-center p-8 gap-6 max-w-3xl mx-auto w-full">
                 <div className="flex items-center gap-3.5 animate-fade-in mb-2">
@@ -839,7 +863,7 @@ const GenesisApp = () => {
 
                 {/* Rich Input Card */}
                 <div className="w-full max-w-[660px] animate-slide-up mb-4">
-                  <div className="bg-white dark:bg-[#0f0a1e]/55 dark:backdrop-blur-[24px] border border-gray-300 dark:border-white/10 rounded-2xl p-4 flex flex-col focus-within:border-gray-400 dark:focus-within:border-white/20 transition-all duration-200 shadow-sm hover:shadow-md dark:shadow-black/20">
+                  <div className="glass-panel rounded-2xl p-4 flex flex-col focus-within:border-[#1a6adf]/45 focus-within:shadow-[0_0_0_3px_rgba(26,106,223,0.10)] dark:focus-within:border-white/20 dark:focus-within:shadow-none transition-all duration-200 shadow-sm hover:shadow-md dark:shadow-black/20">
                     <textarea
                       value={inputMessage}
                       onChange={(e) => setInputMessage(e.target.value)}
@@ -850,10 +874,10 @@ const GenesisApp = () => {
                         }
                       }}
                       placeholder="How can I help you today?"
-                      className="w-full bg-transparent border-0 outline-none resize-none min-h-[36px] max-h-[150px] text-[15px] leading-relaxed text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500"
+                      className="w-full bg-transparent border-0 outline-none resize-none min-h-[36px] max-h-[150px] text-[15px] leading-relaxed text-[#0a1628] dark:text-white placeholder-[#5580bb] dark:placeholder-gray-500"
                       rows={1}
                     />
-                    <div className="flex items-center justify-between mt-3 pt-2 border-t border-gray-100 dark:border-white/5">
+                    <div className="flex items-center justify-between mt-3 pt-2 border-t border-[#1e468c]/12 dark:border-white/5">
                       <div className="flex items-center gap-1.5">
                         <button 
                           className="w-8 h-8 rounded-lg flex items-center justify-center text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
@@ -863,14 +887,14 @@ const GenesisApp = () => {
                         </button>
                       </div>
                       <div className="flex items-center gap-2">
-                        <button className="flex items-center gap-1 bg-transparent hover:bg-gray-100 dark:hover:bg-white/10 rounded-lg py-1 px-2.5 text-xs text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white transition-colors cursor-pointer font-medium">
+                        <button className="flex items-center gap-1 bg-transparent hover:bg-[#1a6adf]/10 dark:hover:bg-white/10 rounded-lg py-1 px-2.5 text-xs text-gray-500 dark:text-gray-400 hover:text-[#0a1628] dark:hover:text-white transition-colors cursor-pointer font-medium">
                           <span>Gemini 3 Flash</span>
                           <ChevronDown size={12} className="stroke-[2]" />
                         </button>
-                        <span className="w-[1px] h-4 bg-gray-200 dark:bg-white/10 mx-1" />
+                        <span className="w-[1px] h-4 bg-[#1e468c]/12 dark:bg-white/10 mx-1" />
                         <button
                           onClick={() => handleSendMessage()}
-                          className="p-1.5 bg-black dark:bg-white text-white dark:text-black hover:bg-gray-800 dark:hover:bg-gray-100 rounded-lg shadow-sm transition-colors cursor-pointer"
+                          className="p-1.5 bg-[#1a6adf] hover:bg-[#1a6adf]/90 dark:bg-white text-white dark:text-black dark:hover:bg-gray-100 rounded-lg shadow-sm transition-colors cursor-pointer"
                         >
                           <Send size={15} />
                         </button>
@@ -880,21 +904,17 @@ const GenesisApp = () => {
                 </div>
 
                 {/* Templates Pills Layout */}
-                <div className="w-full flex flex-col items-center gap-3">
-                  <div className="text-center">
-                    <span className="text-[13px] font-medium text-gray-400 dark:text-[#7aaae8] tracking-wide uppercase">Quick templates</span>
-                  </div>
-
-                  <div className="flex gap-2.5 flex-wrap justify-center max-w-2xl px-4">
+                <div className="w-full flex justify-center mt-1">
+                  <div className="flex gap-2 flex-wrap justify-center max-w-2xl px-4">
                     {creationTools.map((tool, index) => {
                       const Icon = tool.icon;
                       return (
                         <button
                           key={index}
                           onClick={() => handleSendMessage(tool.prompt)}
-                          className="flex items-center gap-1.5 bg-gray-100 dark:bg-white/5 hover:bg-gray-200 dark:hover:bg-[#60aaff]/15 border border-gray-300/50 dark:border-white/10 dark:hover:border-[#60aaff]/35 rounded-full px-3.5 py-1.5 text-[13.5px] font-medium text-gray-700 dark:text-[#b8d4ff] hover:text-gray-900 dark:hover:text-white transition-all duration-150 active:scale-95 shadow-sm hover:shadow-md dark:hover:shadow-[#60aaff]/10 hover:-translate-y-0.5 cursor-pointer"
+                          className="flex items-center gap-1.5 suggestion-pill rounded-full px-3 py-1 text-xs font-medium transition-all duration-150 active:scale-95 shadow-sm hover:-translate-y-0.5 cursor-pointer"
                         >
-                          <Icon size={14} className="stroke-[1.8] flex-shrink-0" />
+                          <Icon size={13} className="stroke-[1.8] flex-shrink-0" />
                           <span>{tool.name}</span>
                         </button>
                       );
@@ -903,14 +923,14 @@ const GenesisApp = () => {
                 </div>
               </div>
             ) : currentView === 'gallery' ? (
-              /* Artifacts Gallery View */
+              /* Gallery View */
               <div className="flex-1 overflow-y-auto p-8">
                 <div className="max-w-5xl mx-auto">
                   <div className="flex items-center justify-between mb-8">
                     <div>
                       <h1 className="text-3xl font-bold flex items-center gap-3">
-                        <Package size={28} />
-                        Artifacts Gallery
+                        <Images size={28} />
+                        Gallery
                       </h1>
                       <p className="text-gray-500 mt-1">{artifacts.length} creation{artifacts.length !== 1 ? 's' : ''} saved</p>
                     </div>
@@ -918,8 +938,8 @@ const GenesisApp = () => {
 
                   {artifacts.length === 0 ? (
                     <div className="flex flex-col items-center justify-center py-20">
-                      <Package size={64} className="text-gray-300 mb-4" />
-                      <h2 className="text-xl font-semibold text-gray-400 mb-2">No artifacts yet</h2>
+                      <Images size={64} className="text-gray-300 mb-4" />
+                      <h2 className="text-xl font-semibold text-gray-400 mb-2">No creations yet</h2>
                       <p className="text-gray-400">Start creating with AI and your p5.js / D3.js / SVG creations will appear here</p>
                       <button onClick={startNewChat} className="mt-6 px-6 py-3 bg-black text-white rounded-xl hover:bg-gray-800 transition-colors flex items-center gap-2">
                         <Plus size={18} /> New Creation
@@ -930,7 +950,7 @@ const GenesisApp = () => {
                       {artifacts.map(artifact => (
                         <div
                           key={artifact.id}
-                          className="group bg-white border border-gray-200 rounded-2xl overflow-hidden hover:shadow-lg hover:border-gray-300 transition-all duration-200 cursor-pointer"
+                          className="group glass-panel glass-panel-hover rounded-2xl overflow-hidden cursor-pointer flex flex-col"
                           onClick={() => loadArtifactCode(artifact)}
                         >
                           {/* Live Preview */}
@@ -962,14 +982,14 @@ const GenesisApp = () => {
                             </div>
                           </div>
                           {/* Card info */}
-                          <div className="p-4">
-                            <div className="flex items-center gap-2">
-                              <h3 className="font-semibold text-sm truncate flex-1">{artifact.chatTitle}</h3>
-                              <span className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${(artifact.renderer || 'p5') === 'd3' ? 'bg-orange-100 text-orange-700' : (artifact.renderer || 'p5') === 'svg' ? 'bg-teal-100 text-teal-700' : (artifact.renderer || 'p5') === 'mermaid' ? 'bg-blue-100 text-blue-700' : 'bg-purple-100 text-purple-700'}`}>
+                          <div className="p-4 bg-transparent border-t border-[#1e468c]/10 dark:border-white/5 flex flex-col gap-1.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <h3 className="font-semibold text-sm truncate flex-1 text-gray-800 dark:text-gray-200">{artifact.chatTitle}</h3>
+                              <span className={`text-[10px] px-2 py-0.5 rounded font-medium select-none ${(artifact.renderer || 'p5') === 'd3' ? 'bg-orange-100 text-orange-700 dark:bg-orange-500/10 dark:text-orange-400' : (artifact.renderer || 'p5') === 'svg' ? 'bg-teal-100 text-teal-700 dark:bg-teal-500/10 dark:text-teal-400' : (artifact.renderer || 'p5') === 'mermaid' ? 'bg-blue-100 text-blue-700 dark:bg-blue-500/10 dark:text-blue-400' : 'bg-purple-100 text-purple-700 dark:bg-purple-500/10 dark:text-purple-400'}`}>
                                 {(artifact.renderer || 'p5') === 'd3' ? 'D3.js' : (artifact.renderer || 'p5') === 'svg' ? 'SVG' : (artifact.renderer || 'p5') === 'mermaid' ? 'Mermaid' : 'p5.js'}
                               </span>
                             </div>
-                            <p className="text-xs text-gray-500 mt-1">{formatDate(artifact.createdAt)}</p>
+                            <p className="text-xs text-gray-400 dark:text-gray-500">{formatDate(artifact.createdAt)}</p>
                           </div>
                         </div>
                       ))}
@@ -997,15 +1017,15 @@ const GenesisApp = () => {
                             className={`flex gap-3 ${isUser ? 'justify-end' : 'justify-start'} animate-fade-in`}
                           >
                             {!isUser && (
-                              <div className="w-7 h-7 rounded-full bg-[#60aaff]/15 border border-[#60aaff]/30 flex items-center justify-center text-[#60aaff] flex-shrink-0 mt-1 select-none">
+                              <div className="w-7 h-7 rounded-full bg-[#1a6adf]/15 border border-[#1a6adf]/30 dark:bg-[#60aaff]/15 dark:border-[#60aaff]/30 flex items-center justify-center text-[#1a6adf] dark:text-[#60aaff] flex-shrink-0 mt-1 select-none">
                                 <Bot size={14} className="stroke-[1.8]" />
                               </div>
                             )}
                             <div className="flex flex-col gap-1.5 max-w-[80%] group">
                               <div
                                 className={`p-4 rounded-xl shadow-sm border ${isUser
-                                  ? 'bg-black dark:bg-[#60aaff]/10 border-transparent dark:border-[#60aaff]/20 text-white dark:text-[#b8d4ff]'
-                                  : 'bg-gray-100 dark:bg-[#0f0a1e]/40 border-transparent dark:border-white/5 text-gray-900 dark:text-gray-100 backdrop-blur-md'
+                                  ? 'bg-[#1a6adf] dark:bg-[#60aaff]/10 border-transparent dark:border-[#60aaff]/20 text-white dark:text-[#b8d4ff]'
+                                  : 'glass-panel text-[#0a1628] dark:text-gray-100'
                                   }`}
                               >
                                 {isUser ? (
@@ -1067,9 +1087,9 @@ const GenesisApp = () => {
                   )}
                 </div>
 
-                <div className="border-t border-gray-200 dark:border-white/10 p-4 flex-shrink-0 bg-transparent">
+                <div className="border-t border-[#1e468c]/12 dark:border-white/10 p-4 flex-shrink-0 bg-transparent">
                   <div className="max-w-3xl mx-auto">
-                    <div className="bg-white dark:bg-[#0f0a1e]/55 dark:backdrop-blur-[24px] border border-gray-300 dark:border-white/10 rounded-2xl p-4 flex flex-col focus-within:border-gray-400 dark:focus-within:border-white/20 transition-all duration-200 shadow-sm">
+                    <div className="glass-panel rounded-2xl p-4 flex flex-col focus-within:border-[#1a6adf]/45 focus-within:shadow-[0_0_0_3px_rgba(26,106,223,0.10)] dark:focus-within:border-white/20 dark:focus-within:shadow-none transition-all duration-200 shadow-sm">
                       <textarea
                         value={inputMessage}
                         onChange={(e) => setInputMessage(e.target.value)}
@@ -1081,10 +1101,10 @@ const GenesisApp = () => {
                         }}
                         disabled={isLoading}
                         placeholder="How can I help you today?"
-                        className="w-full bg-transparent border-0 outline-none resize-none min-h-[36px] max-h-[150px] text-[15px] leading-relaxed text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 disabled:opacity-50"
+                        className="w-full bg-transparent border-0 outline-none resize-none min-h-[36px] max-h-[150px] text-[15px] leading-relaxed text-[#0a1628] dark:text-white placeholder-[#5580bb] dark:placeholder-gray-500 disabled:opacity-50"
                         rows={1}
                       />
-                      <div className="flex items-center justify-between mt-3 pt-2 border-t border-gray-100 dark:border-white/5">
+                      <div className="flex items-center justify-between mt-3 pt-2 border-t border-[#1e468c]/12 dark:border-white/5">
                         <div className="flex items-center gap-1.5">
                           <button 
                             className="w-8 h-8 rounded-lg flex items-center justify-center text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-white/10 transition-colors disabled:opacity-50 cursor-pointer"
@@ -1095,15 +1115,15 @@ const GenesisApp = () => {
                           </button>
                         </div>
                         <div className="flex items-center gap-2">
-                          <button className="flex items-center gap-1 bg-transparent hover:bg-gray-100 dark:hover:bg-white/10 rounded-lg py-1 px-2.5 text-xs text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white transition-colors cursor-pointer font-medium disabled:opacity-50" disabled={isLoading}>
+                          <button className="flex items-center gap-1 bg-transparent hover:bg-[#1a6adf]/10 dark:hover:bg-white/10 rounded-lg py-1 px-2.5 text-xs text-gray-500 dark:text-gray-400 hover:text-[#0a1628] dark:hover:text-white transition-colors cursor-pointer font-medium disabled:opacity-50" disabled={isLoading}>
                             <span>Gemini 3 Flash</span>
                             <ChevronDown size={12} className="stroke-[2]" />
                           </button>
-                          <span className="w-[1px] h-4 bg-gray-200 dark:bg-white/10 mx-1" />
+                          <span className="w-[1px] h-4 bg-[#1e468c]/12 dark:bg-white/10 mx-1" />
                           <button
                             onClick={() => handleSendMessage()}
                             disabled={isLoading}
-                            className="p-1.5 bg-black dark:bg-white text-white dark:text-black hover:bg-gray-800 dark:hover:bg-gray-100 rounded-lg shadow-sm transition-colors cursor-pointer disabled:opacity-50"
+                            className="p-1.5 bg-[#1a6adf] hover:bg-[#1a6adf]/90 dark:bg-white text-white dark:text-black dark:hover:bg-gray-100 rounded-lg shadow-sm transition-colors cursor-pointer disabled:opacity-50"
                           >
                             <Send size={15} />
                           </button>
@@ -1118,77 +1138,65 @@ const GenesisApp = () => {
 
           {/* Artifact Preview Panel */}
           {showArtifact && (
-            <div className={`${isArtifactFullscreen ? 'w-full' : 'w-1/2'} border-l border-gray-200 dark:border-white/10 flex flex-col bg-gray-50 dark:bg-[#0c0717]/45 dark:backdrop-blur-xl transition-all duration-300 z-10`}>
+            <div className={`${isArtifactFullscreen ? 'w-full' : 'w-1/2'} flex flex-col transition-all duration-300 z-10 preview-panel-container`}>
               {/* Premium Claude-style Toolbar */}
-              <div className="border-b border-gray-200 dark:border-white/10 flex flex-col bg-white/80 dark:bg-transparent backdrop-blur-md">
-                {/* Row 1: Tabs and Panel Actions */}
-                <div className="flex items-center justify-between px-4 py-2.5 border-b border-gray-100 dark:border-white/5 select-none">
-                  {/* Left: Tab list indicator and file tab */}
-                  <div className="flex items-center gap-2">
-                    <button className="p-1 hover:bg-gray-100 dark:hover:bg-white/5 text-gray-500 rounded-md transition-colors cursor-pointer">
-                      <Layout size={15} />
-                    </button>
-                    {/* Active File Tab */}
-                    <div className="flex items-center gap-2 px-3 py-1 bg-gray-100 dark:bg-[#60aaff]/10 border border-gray-200 dark:border-[#60aaff]/20 rounded-md text-xs font-medium text-gray-800 dark:text-[#b8d4ff]">
-                      <FileCode2 size={13} className="text-gray-500 dark:text-[#7aaae8]" />
-                      <span>
-                        {activeRenderer === 'svg' ? 'illustration.svg' : 
-                         activeRenderer === 'mermaid' ? 'diagram.mmd' : 
-                         activeRenderer === 'd3' ? 'visualization.js' : 'canvas.js'}
-                      </span>
-                      <button 
-                        onClick={() => setShowArtifact(false)}
-                        className="ml-1 text-gray-400 hover:text-gray-900 dark:hover:text-white rounded-full p-0.5 hover:bg-gray-200 dark:hover:bg-white/10 transition-colors"
-                      >
-                        <X size={10} />
-                      </button>
-                    </div>
+              <div className="flex flex-col bg-transparent backdrop-blur-md">
+                {/* Row 1: Header */}
+                <div className="border-b border-[#1e468c]/10 dark:border-white/10 p-4 flex items-center justify-between flex-shrink-0 bg-transparent select-none">
+                  {/* Left: Active File Tab */}
+                  <div className="flex items-center gap-2 px-3 py-1 rounded-md text-xs font-medium backdrop-blur-md preview-panel-filetab">
+                    <FileCode2 size={13} className="text-gray-500 dark:text-[#7aaae8]" />
+                    <span>
+                      {activeRenderer === 'svg' ? 'illustration.svg' : 
+                       activeRenderer === 'mermaid' ? 'diagram.mmd' : 
+                       activeRenderer === 'd3' ? 'visualization.js' : 'canvas.js'}
+                    </span>
                   </div>
 
                   {/* Right: Window Controls */}
                   <div className="flex items-center gap-1.5">
-                    <button className="p-1.5 hover:bg-gray-100 dark:hover:bg-white/5 text-gray-500 hover:text-gray-900 dark:hover:text-white rounded-md transition-all cursor-pointer">
+                    <button className="p-1.5 rounded-md transition-all cursor-pointer preview-panel-action">
                       <MoreHorizontal size={15} />
                     </button>
                     <button 
                       onClick={() => setIsArtifactFullscreen(!isArtifactFullscreen)}
-                      className="p-1.5 hover:bg-gray-100 dark:hover:bg-white/5 text-gray-500 hover:text-gray-900 dark:hover:text-white rounded-md transition-all cursor-pointer"
+                      className="p-1.5 rounded-md transition-all cursor-pointer preview-panel-action"
                       title={isArtifactFullscreen ? "Exit Fullscreen" : "Fullscreen"}
                     >
                       {isArtifactFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
                     </button>
                     <button 
                       onClick={() => setShowArtifact(false)}
-                      className="p-1.5 hover:bg-gray-100 dark:hover:bg-white/5 text-gray-500 hover:text-gray-900 dark:hover:text-white rounded-md transition-all cursor-pointer"
+                      className="p-1.5 rounded-md transition-all cursor-pointer preview-panel-action"
                       title="Close preview"
                     >
-                      <X size={15} />
+                      <PanelRight size={15} />
                     </button>
                   </div>
                 </div>
 
-                {/* Row 2: Tabs controls, version history, stats, utility tools */}
-                <div className="flex items-center justify-between px-4 py-2 flex-wrap gap-2">
-                  {/* Left: Eye/Code/Diff Segmented controls */}
+                {/* Row 2: Tabs, stats, version history, copy/download */}
+                <div className="flex items-center justify-between px-4 py-2 flex-wrap gap-2 border-b border-[#1e468c]/10 dark:border-white/10 bg-transparent select-none">
+                  {/* Left: Eye/Code/Diff Segmented controls & stats */}
                   <div className="flex items-center gap-3">
-                    <div className="flex p-0.5 bg-gray-100 dark:bg-white/5 border border-gray-200 dark:border-white/10 rounded-lg">
+                    <div className="flex p-0.5 bg-[#1a6adf]/8 dark:bg-white/5 border border-[#1e468c]/10 dark:border-white/10 rounded-lg backdrop-blur-md">
                       <button
                         onClick={() => setActiveTab('preview')}
-                        className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-all cursor-pointer ${activeTab === 'preview' ? 'bg-white dark:bg-white/10 text-gray-900 dark:text-white shadow-sm shadow-black/10' : 'text-gray-500 hover:text-gray-900 dark:hover:text-white'}`}
+                        className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-all cursor-pointer preview-panel-tab ${activeTab === 'preview' ? 'active' : ''}`}
                       >
                         <Eye size={13} />
                         <span>Preview</span>
                       </button>
                       <button
                         onClick={() => setActiveTab('code')}
-                        className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-all cursor-pointer ${activeTab === 'code' ? 'bg-white dark:bg-white/10 text-gray-900 dark:text-white shadow-sm shadow-black/10' : 'text-gray-500 hover:text-gray-900 dark:hover:text-white'}`}
+                        className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-all cursor-pointer preview-panel-tab ${activeTab === 'code' ? 'active' : ''}`}
                       >
                         <Code size={13} />
                         <span>Code</span>
                       </button>
                       <button
                         onClick={() => setActiveTab('diff')}
-                        className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-all cursor-pointer ${activeTab === 'diff' ? 'bg-white dark:bg-white/10 text-gray-900 dark:text-white shadow-sm shadow-black/10' : 'text-gray-500 hover:text-gray-900 dark:hover:text-white'}`}
+                        className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-all cursor-pointer preview-panel-tab ${activeTab === 'diff' ? 'active' : ''}`}
                       >
                         <GitCompare size={13} />
                         <span>Diff</span>
@@ -1196,9 +1204,9 @@ const GenesisApp = () => {
                     </div>
 
                     {/* Version history dropdown & file details */}
-                    <div className="flex items-center gap-2 text-xs text-gray-500 select-none">
-                      <div className="flex items-center gap-1 px-1.5 py-0.5 bg-gray-100 dark:bg-white/5 rounded border border-gray-200/50 dark:border-white/10">
-                        <span className="font-semibold text-gray-600 dark:text-gray-400">v1</span>
+                    <div className="flex items-center gap-2 text-xs preview-panel-meta">
+                      <div className="flex items-center gap-1 px-1.5 py-0.5 rounded border cursor-pointer select-none preview-panel-dropdown">
+                        <span className="font-semibold">v1</span>
                         <ChevronDown size={10} />
                       </div>
                       <span className="hidden sm:inline">·</span>
@@ -1212,14 +1220,14 @@ const GenesisApp = () => {
                   <div className="flex items-center gap-1">
                     <button 
                       onClick={handleCopyCode}
-                      className="p-1.5 hover:bg-gray-100 dark:hover:bg-white/5 text-gray-500 hover:text-gray-900 dark:hover:text-white rounded-md transition-all cursor-pointer relative"
+                      className="p-1.5 rounded-md transition-all cursor-pointer relative preview-panel-action"
                       title="Copy code"
                     >
                       {copied ? <Check size={14} className="text-green-500" /> : <Copy size={14} />}
                     </button>
                     <button 
                       onClick={handleDownloadCode}
-                      className="p-1.5 hover:bg-gray-100 dark:hover:bg-white/5 text-gray-500 hover:text-gray-900 dark:hover:text-white rounded-md transition-all cursor-pointer"
+                      className="p-1.5 rounded-md transition-all cursor-pointer preview-panel-action"
                       title="Download code"
                     >
                       <Download size={14} />

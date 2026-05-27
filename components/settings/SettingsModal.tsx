@@ -80,7 +80,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
     success('API Key Removed', `${provider} API key has been removed`);
   };
 
-  const handleThemeChange = (theme: 'light' | 'dark' | 'system' | 'rose' | 'blue' | 'green' | 'purple' | 'custom') => {
+  const handleThemeChange = (theme: 'light' | 'dark' | 'system' | 'custom') => {
     if (theme === 'custom') {
       setShowCustomThemeBuilder(true);
     } else {
@@ -390,7 +390,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                   <div>
                     <label className="font-medium block mb-3">Theme</label>
                     <div className="grid grid-cols-4 gap-3 mb-3">
-                      {(['light', 'dark', 'system', 'rose', 'blue', 'green', 'purple', 'custom'] as const).map((theme) => (
+                      {(['light', 'dark', 'system', 'custom'] as const).map((theme) => (
                         <button
                           key={theme}
                           onClick={() => handleThemeChange(theme)}
@@ -408,19 +408,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                               theme === 'light' && "bg-white border-2 border-gray-200",
                               theme === 'dark' && "bg-gray-900 border-2 border-gray-700",
                               theme === 'system' && "bg-gradient-to-br from-white to-gray-900",
-                              theme === 'rose' && "bg-gradient-to-br from-rose-400 to-rose-600",
-                              theme === 'blue' && "bg-gradient-to-br from-blue-400 to-blue-600",
-                              theme === 'green' && "bg-gradient-to-br from-green-400 to-green-600",
-                              theme === 'purple' && "bg-gradient-to-br from-purple-400 to-purple-600",
                               theme === 'custom' && "bg-gradient-to-br from-orange-400 via-pink-500 to-purple-600"
                             )}>
                               {theme === 'light' && '☀️'}
                               {theme === 'dark' && '🌙'}
                               {theme === 'system' && '💻'}
-                              {theme === 'rose' && '🌹'}
-                              {theme === 'blue' && '💎'}
-                              {theme === 'green' && '🌿'}
-                              {theme === 'purple' && '🔮'}
                               {theme === 'custom' && <Sparkles className="h-5 w-5 text-white" />}
                             </div>
                             <span className="text-xs font-medium">{theme}</span>
