@@ -87,6 +87,61 @@ const GenesisApp = () => {
   const [hydrated, setHydrated] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
+  // States for version system
+  const [codeVersions, setCodeVersions] = useState<{ code: string; renderer: RendererType; messageIndex: number; versionNumber: number }[]>([]);
+  const [activeVersionNumber, setActiveVersionNumber] = useState<number | null>(null);
+  const [isVersionDropdownOpen, setIsVersionDropdownOpen] = useState(false);
+
+  // Helper to extract all versions from current messages
+  const getVersionsFromMessages = (msgs: { type: string; content: string }[]) => {
+    const list: { code: string; renderer: RendererType; messageIndex: number; versionNumber: number }[] = [];
+    let versionCounter = 1;
+    msgs.forEach((msg, idx) => {
+      if (msg.type === 'ai') {
+        const extracted = extractCode(msg.content);
+        if (extracted) {
+          list.push({
+            code: extracted.code,
+            renderer: extracted.renderer,
+            messageIndex: idx,
+            versionNumber: versionCounter++,
+          });
+        }
+      }
+    });
+    return list;
+  };
+
+  useEffect(() => {
+    const extractedVersions = getVersionsFromMessages(messages);
+    setCodeVersions(extractedVersions);
+    if (extractedVersions.length > 0) {
+      setActiveVersionNumber(prev => {
+        if (prev !== null && extractedVersions.some(v => v.versionNumber === prev)) {
+          return prev;
+        }
+        return extractedVersions[extractedVersions.length - 1].versionNumber;
+      });
+    } else {
+      setActiveVersionNumber(null);
+    }
+  }, [messages]);
+
+  useEffect(() => {
+    if (activeVersionNumber !== null && codeVersions.length > 0) {
+      const activeVer = codeVersions.find(v => v.versionNumber === activeVersionNumber);
+      if (activeVer) {
+        setP5Code(activeVer.code);
+        setEditableCode(activeVer.code);
+        setActiveRenderer(activeVer.renderer);
+        
+        // Find previous version code
+        const prevVer = codeVersions.find(v => v.versionNumber === activeVersionNumber - 1);
+        setPreviousCode(prevVer ? prevVer.code : '');
+      }
+    }
+  }, [activeVersionNumber, codeVersions]);
+
   // Zustand store
   const chatStore = useChatStore();
 
@@ -209,9 +264,23 @@ const GenesisApp = () => {
       renderer,
       createdAt: new Date(),
     };
-    const updated = [newArtifact, ...artifacts];
-    setArtifacts(updated);
-    saveArtifacts(updated);
+    
+    setArtifacts(prevArtifacts => {
+      const existingIndex = prevArtifacts.findIndex(a => a.chatId === chatId && a.renderer === renderer);
+      let updated: Artifact[];
+      if (existingIndex !== -1) {
+        const updatedArtifact = {
+          ...prevArtifacts[existingIndex],
+          code,
+          createdAt: new Date(),
+        };
+        updated = [updatedArtifact, ...prevArtifacts.filter((_, idx) => idx !== existingIndex)];
+      } else {
+        updated = [newArtifact, ...prevArtifacts];
+      }
+      saveArtifacts(updated);
+      return updated;
+    });
   };
 
   const handleSendMessage = async (customPrompt?: string) => {
@@ -321,7 +390,7 @@ const GenesisApp = () => {
     navigator.clipboard.writeText(text);
   };
 
-  const renderAiMessage = (content: string) => {
+  const renderAiMessage = (content: string, messageIndex: number) => {
     const codeRegex = /```(?:javascript|js|html|svg|mermaid|p5)?\n([\s\S]*?)```/g;
     const match = codeRegex.exec(content);
     
@@ -342,6 +411,10 @@ const GenesisApp = () => {
         type = 'diagram.mmd';
         rType = 'mermaid';
       }
+
+      // Find version number for this messageIndex
+      const verObj = codeVersions.find(v => v.messageIndex === messageIndex);
+      const versionNum = verObj ? verObj.versionNumber : 1;
 
       return (
         <div className="flex flex-col gap-2.5">
@@ -371,12 +444,14 @@ const GenesisApp = () => {
           <div 
             onClick={() => {
               setShowArtifact(true);
-              setP5Code(code);
-              setEditableCode(code);
-              if (type === 'visualization.js') setActiveRenderer('d3');
-              else if (type === 'illustration.svg') setActiveRenderer('svg');
-              else if (type === 'diagram.mmd') setActiveRenderer('mermaid');
-              else setActiveRenderer('p5');
+              if (verObj) {
+                setActiveVersionNumber(verObj.versionNumber);
+              } else {
+                setP5Code(code);
+                setEditableCode(code);
+                setActiveRenderer(rType);
+              }
+              setActiveTab('preview');
             }}
             className="border border-gray-200 dark:border-white/10 rounded-xl bg-white dark:bg-[#090514]/45 overflow-hidden text-gray-200 max-w-full font-mono text-[12px] cursor-pointer hover:border-[#60aaff]/35 transition-all shadow-md group/card"
           >
@@ -384,7 +459,7 @@ const GenesisApp = () => {
               <div className="flex items-center gap-2">
                 {fileIcon}
                 <span className="font-semibold text-xs text-gray-700 dark:text-gray-300 group-hover/card:text-[#60aaff] transition-colors">{type}</span>
-                <span className="text-[10px] bg-[#60aaff]/15 text-[#60aaff] px-1.5 py-0.5 rounded border border-[#60aaff]/30">v1</span>
+                <span className="text-[10px] bg-[#60aaff]/15 text-[#60aaff] px-1.5 py-0.5 rounded border border-[#60aaff]/30">v{versionNum}</span>
               </div>
               <Maximize2 size={12} className="text-gray-400 dark:text-gray-500 group-hover/card:text-gray-600 dark:group-hover/card:text-gray-300 transition-colors" />
             </div>
@@ -429,9 +504,11 @@ const GenesisApp = () => {
     setPreviousCode('');
     setShowArtifact(false);
     setIsArtifactFullscreen(false);
+    setCodeVersions([]);
+    setActiveVersionNumber(null);
   };
 
-  const selectChat = (chatId: string) => {
+  const selectChat = (chatId: string, shouldShowArtifact = false) => {
     const chat = chatStore.chats.find(c => c.id === chatId);
     if (!chat) return;
 
@@ -445,33 +522,16 @@ const GenesisApp = () => {
     }));
     setMessages(loadedMessages);
 
-    // Find last code and detect renderer
-    let lastCode = '';
-    let prevCode = '';
-    let detectedRenderer: RendererType = 'p5';
+    // Check if the chat conversation contains code
+    let hasCode = false;
     for (const msg of chat.messages) {
-      if (msg.role === 'assistant') {
-        const extracted = extractCode(msg.content);
-        if (extracted) {
-          prevCode = lastCode;
-          lastCode = extracted.code;
-          detectedRenderer = extracted.renderer;
-        }
+      if (msg.role === 'assistant' && extractCode(msg.content)) {
+        hasCode = true;
+        break;
       }
     }
 
-    if (lastCode) {
-      setP5Code(lastCode);
-      setEditableCode(lastCode);
-      setPreviousCode(prevCode);
-      setActiveRenderer(detectedRenderer);
-      setShowArtifact(false);
-    } else {
-      setP5Code('');
-      setEditableCode('');
-      setPreviousCode('');
-      setShowArtifact(false);
-    }
+    setShowArtifact(hasCode ? shouldShowArtifact : false);
   };
 
   const deleteChat = (chatId: string) => {
@@ -500,11 +560,7 @@ const GenesisApp = () => {
   };
 
   const loadArtifactCode = (artifact: Artifact) => {
-    setP5Code(artifact.code);
-    setEditableCode(artifact.code);
-    setActiveRenderer(artifact.renderer || 'p5');
-    setShowArtifact(true);
-    setCurrentView('chat');
+    selectChat(artifact.chatId, true);
     setActiveTab('preview');
   };
 
@@ -1031,7 +1087,7 @@ const GenesisApp = () => {
                                 {isUser ? (
                                   <div className="whitespace-pre-wrap text-sm leading-relaxed">{msg.content}</div>
                                 ) : (
-                                  renderAiMessage(msg.content)
+                                  renderAiMessage(msg.content, index)
                                 )}
                               </div>
                               
@@ -1204,11 +1260,44 @@ const GenesisApp = () => {
                     </div>
 
                     {/* Version history dropdown & file details */}
-                    <div className="flex items-center gap-2 text-xs preview-panel-meta">
-                      <div className="flex items-center gap-1 px-1.5 py-0.5 rounded border cursor-pointer select-none preview-panel-dropdown">
-                        <span className="font-semibold">v1</span>
-                        <ChevronDown size={10} />
+                    <div className="flex items-center gap-2 text-xs preview-panel-meta relative">
+                      <div 
+                        onClick={() => setIsVersionDropdownOpen(!isVersionDropdownOpen)}
+                        className="flex items-center gap-1 px-1.5 py-0.5 rounded border border-[#1e468c]/15 dark:border-white/15 cursor-pointer select-none preview-panel-dropdown bg-white dark:bg-black hover:bg-gray-50 dark:hover:bg-white/5 transition-colors"
+                      >
+                        <span className="font-semibold">v{activeVersionNumber || 1}</span>
+                        <ChevronDown size={10} className={`transition-transform duration-200 ${isVersionDropdownOpen ? 'rotate-180' : ''}`} />
                       </div>
+
+                      {isVersionDropdownOpen && codeVersions.length > 0 && (
+                        <>
+                          <div 
+                            className="fixed inset-0 z-30" 
+                            onClick={() => setIsVersionDropdownOpen(false)}
+                          />
+                          <div className="absolute bottom-full left-0 mt-1 w-48 bg-white dark:bg-[#151121] border border-gray-200 dark:border-white/10 rounded-lg shadow-lg py-1.5 z-40 max-h-60 overflow-y-auto animate-fade-in text-gray-900 dark:text-white">
+                            <div className="px-3 py-1 text-[10px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider border-b border-gray-100 dark:border-white/5 mb-1 select-none">
+                              Version History
+                            </div>
+                            {codeVersions.map((v) => (
+                              <button
+                                key={v.versionNumber}
+                                onClick={() => {
+                                  setActiveVersionNumber(v.versionNumber);
+                                  setIsVersionDropdownOpen(false);
+                                }}
+                                className={`w-full text-left px-3 py-1.5 hover:bg-gray-100 dark:hover:bg-white/5 transition-colors flex items-center justify-between text-xs cursor-pointer ${v.versionNumber === activeVersionNumber ? 'text-[#1a6adf] dark:text-[#60aaff] font-medium bg-[#1a6adf]/5 dark:bg-[#60aaff]/5' : 'text-gray-700 dark:text-gray-300'}`}
+                              >
+                                <span>Version {v.versionNumber}</span>
+                                <span className="text-[10px] text-gray-400 dark:text-gray-500 font-mono">
+                                  {v.renderer.toUpperCase()}
+                                </span>
+                              </button>
+                            ))}
+                          </div>
+                        </>
+                      )}
+
                       <span className="hidden sm:inline">·</span>
                       <span className="font-mono text-[11px] hidden sm:inline">
                         {p5Code ? p5Code.split('\n').length : 0} lines · {p5Code ? (p5Code.length / 1024).toFixed(1) : 0} KB

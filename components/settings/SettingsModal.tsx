@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { X, Settings2, Key, Palette, Shield, Download, Upload, Sparkles } from 'lucide-react';
+import { X, Settings2, Key, Palette, Shield, Download, Upload, Sparkles, Sun, Moon, Laptop } from 'lucide-react';
 import { Modal, ModalHeader, ModalContent } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -404,16 +404,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                         >
                           <div className="flex flex-col items-center gap-2">
                             <div className={cn(
-                              "w-10 h-10 rounded-lg flex items-center justify-center text-lg",
-                              theme === 'light' && "bg-white border-2 border-gray-200",
-                              theme === 'dark' && "bg-gray-900 border-2 border-gray-700",
-                              theme === 'system' && "bg-gradient-to-br from-white to-gray-900",
-                              theme === 'custom' && "bg-gradient-to-br from-orange-400 via-pink-500 to-purple-600"
+                              "w-10 h-10 rounded-lg flex items-center justify-center shadow-sm transition-all duration-300",
+                              theme === 'light' && "bg-white border border-gray-200/80 shadow-[0_2px_8px_rgba(0,0,0,0.04)]",
+                              theme === 'dark' && "bg-[#0b0c14] border border-white/10 shadow-[inset_0_1px_3px_rgba(0,0,0,0.4)]",
+                              theme === 'system' && "bg-gradient-to-b from-[#4a5568] to-[#1a202c] border border-gray-700/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.15)]",
+                              theme === 'custom' && "bg-gradient-to-tr from-amber-500 via-rose-500 to-violet-600 border border-rose-500/20"
                             )}>
-                              {theme === 'light' && '☀️'}
-                              {theme === 'dark' && '🌙'}
-                              {theme === 'system' && '💻'}
-                              {theme === 'custom' && <Sparkles className="h-5 w-5 text-white" />}
+                              {theme === 'light' && <Sun className="h-5 w-5 text-amber-500 fill-amber-400 animate-[spin_24s_linear_infinite]" strokeWidth={2.2} />}
+                              {theme === 'dark' && <Moon className="h-5 w-5 text-amber-400 fill-amber-300 -rotate-12 drop-shadow-[0_0_4px_rgba(251,191,36,0.3)]" strokeWidth={2.2} />}
+                              {theme === 'system' && <Laptop className="h-5 w-5 text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.4)]" strokeWidth={2.2} />}
+                              {theme === 'custom' && <Sparkles className="h-5 w-5 text-white fill-white/15 animate-pulse" strokeWidth={2.2} />}
                             </div>
                             <span className="text-xs font-medium">{theme}</span>
                           </div>
