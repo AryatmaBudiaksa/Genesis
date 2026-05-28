@@ -203,7 +203,7 @@ export const STORAGE_KEYS = {
   modelConfig: 'genesis-model-config',
   userPreferences: 'genesis-preferences',
   apiKeys: 'genesis-api-keys',
-  folders: 'genesis-folders',
+  projects: 'genesis-projects',
 };
 
 // Toast Messages

@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { Chat, Message, ModelConfig, Folder } from '@/types';
+import { Chat, Message, ModelConfig, Project } from '@/types';
 import { DEFAULT_MODEL_CONFIG } from '@/config/constants';
 import { generateId } from '@/lib/utils';
 import { generateMessagesSummary, shouldUpdateSummary } from '@/lib/chat-summarizer';
@@ -8,7 +8,7 @@ import { generateMessagesSummary, shouldUpdateSummary } from '@/lib/chat-summari
 interface ChatStore {
   chats: Chat[];
   currentChatId: string | null;
-  folders: Folder[];
+  projects: Project[];
   
   createChat: (title?: string) => string;
   deleteChat: (chatId: string) => void;
@@ -23,11 +23,12 @@ interface ChatStore {
   updateMessage: (chatId: string, messageId: string, content: string) => void;
   deleteMessage: (chatId: string, messageId: string) => void;
   regenerateMessage: (chatId: string, messageId: string) => void;
-  updateChatSummary: (chatId: string) => void; // NEW: Update summary
+  updateChatSummary: (chatId: string) => void;
   
-  createFolder: (name: string, parentId?: string) => void;
-  deleteFolder: (folderId: string) => void;
-  moveToFolder: (chatId: string, folderId: string) => void;
+  createProject: (name: string, description?: string) => string;
+  deleteProject: (projectId: string) => void;
+  moveToProject: (chatId: string, projectId: string | null) => void;
+  renameProject: (projectId: string, name: string, description?: string) => void;
   
   updateModelConfig: (chatId: string, config: Partial<ModelConfig>) => void;
   
@@ -41,7 +42,7 @@ export const useChatStore = create<ChatStore>()(
     (set, get) => ({
       chats: [],
       currentChatId: null,
-      folders: [],
+      projects: [],
 
       createChat: (title = 'New Chat') => {
         const newChat: Chat = {
@@ -67,6 +68,10 @@ export const useChatStore = create<ChatStore>()(
         set((state: ChatStore) => ({
           chats: state.chats.filter((chat: Chat) => chat.id !== chatId),
           currentChatId: state.currentChatId === chatId ? null : state.currentChatId,
+          projects: state.projects.map((p: Project) => ({
+            ...p,
+            chatIds: p.chatIds.filter((id: string) => id !== chatId),
+          })),
         }));
       },
 
@@ -112,6 +117,7 @@ export const useChatStore = create<ChatStore>()(
           const processedChats = importedChats.map((chat: any) => ({
             ...chat,
             id: chat.id || generateId(),
+            projectId: chat.projectId || chat.folderId,
             createdAt: chat.createdAt instanceof Date ? chat.createdAt : new Date(chat.createdAt),
             updatedAt: chat.updatedAt instanceof Date ? chat.updatedAt : new Date(chat.updatedAt),
             messages: chat.messages.map((msg: any) => ({
@@ -213,40 +219,61 @@ export const useChatStore = create<ChatStore>()(
         console.log('Regenerating message:', chatId, messageId);
       },
 
-      createFolder: (name: string, parentId?: string) => {
-        const newFolder: Folder = {
-          id: generateId(),
+      createProject: (name: string, description = '') => {
+        const id = generateId();
+        const newProject: Project = {
+          id,
           name,
-          parentId,
+          description,
           chatIds: [],
           createdAt: new Date(),
         };
         
         set((state: ChatStore) => ({
-          folders: [...state.folders, newFolder],
+          projects: [...state.projects, newProject],
+        }));
+
+        return id;
+      },
+
+      deleteProject: (projectId: string) => {
+        set((state: ChatStore) => ({
+          projects: state.projects.filter((p: Project) => p.id !== projectId),
+          chats: state.chats.map((chat: Chat) =>
+            chat.projectId === projectId ? { ...chat, projectId: undefined } : chat
+          ),
         }));
       },
 
-      deleteFolder: (folderId: string) => {
+      renameProject: (projectId: string, name: string, description = '') => {
         set((state: ChatStore) => ({
-          folders: state.folders.filter((folder: Folder) => folder.id !== folderId),
-          chats: state.chats.map((chat: Chat) =>
-            chat.folderId === folderId ? { ...chat, folderId: undefined } : chat
+          projects: state.projects.map((p: Project) =>
+            p.id === projectId ? { ...p, name, description } : p
           ),
         }));
       },
 
-      moveToFolder: (chatId: string, folderId: string) => {
-        set((state: ChatStore) => ({
-          chats: state.chats.map((chat: Chat) =>
-            chat.id === chatId ? { ...chat, folderId } : chat
-          ),
-          folders: state.folders.map((folder: Folder) =>
-            folder.id === folderId
-              ? { ...folder, chatIds: [...folder.chatIds, chatId] }
-              : { ...folder, chatIds: folder.chatIds.filter((id: string) => id !== chatId) }
-          ),
-        }));
+      moveToProject: (chatId: string, projectId: string | null) => {
+        set((state: ChatStore) => {
+          // 1. Update chats to set the new projectId (or undefined if null)
+          const updatedChats = state.chats.map((chat: Chat) =>
+            chat.id === chatId ? { ...chat, projectId: projectId || undefined } : chat
+          );
+
+          // 2. Remove chatId from all projects' chatIds arrays, and add to new project's array if not null
+          const updatedProjects = state.projects.map((p: Project) => {
+            let chatIds = p.chatIds.filter(id => id !== chatId);
+            if (projectId && p.id === projectId) {
+              chatIds = [...chatIds, chatId];
+            }
+            return { ...p, chatIds };
+          });
+
+          return {
+            chats: updatedChats,
+            projects: updatedProjects,
+          };
+        });
       },
 
       updateModelConfig: (chatId: string, config: Partial<ModelConfig>) => {
@@ -271,7 +298,7 @@ export const useChatStore = create<ChatStore>()(
       },
 
       clearAll: () => {
-        set({ chats: [], currentChatId: null, folders: [] });
+        set({ chats: [], currentChatId: null, projects: [] });
       },
     }),
     {
@@ -287,22 +314,41 @@ export const useChatStore = create<ChatStore>()(
             timestamp: msg.timestamp instanceof Date ? msg.timestamp.toISOString() : msg.timestamp,
           })),
         })),
+        projects: state.projects.map((p: Project) => ({
+          ...p,
+          createdAt: p.createdAt instanceof Date ? p.createdAt.toISOString() : p.createdAt,
+        })),
       }),
       merge: (persistedState: any, currentState: any) => {
         if (!persistedState) return currentState;
         
+        // Migrate chats folderId -> projectId if present
+        const chats = (persistedState.chats || []).map((chat: any) => ({
+          ...chat,
+          projectId: chat.projectId || chat.folderId,
+          createdAt: new Date(chat.createdAt),
+          updatedAt: new Date(chat.updatedAt),
+          messages: (chat.messages || []).map((msg: any) => ({
+            ...msg,
+            timestamp: new Date(msg.timestamp),
+          })),
+        }));
+
+        // Migrate folders -> projects if present
+        const rawProjects = persistedState.projects || persistedState.folders || [];
+        const projects = rawProjects.map((p: any) => ({
+          id: p.id,
+          name: p.name,
+          description: p.description || '',
+          chatIds: p.chatIds || [],
+          createdAt: new Date(p.createdAt),
+        }));
+        
         return {
           ...currentState,
           ...persistedState,
-          chats: (persistedState.chats || []).map((chat: any) => ({
-            ...chat,
-            createdAt: new Date(chat.createdAt),
-            updatedAt: new Date(chat.updatedAt),
-            messages: (chat.messages || []).map((msg: any) => ({
-              ...msg,
-              timestamp: new Date(msg.timestamp),
-            })),
-          })),
+          chats,
+          projects,
         };
       },
     }

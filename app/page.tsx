@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import { MessageSquare, Package, Plus, Menu, X, Send, Image, Film, Layout, Code, Wand2, Play, RefreshCw, GitCompare, Trash2, Pencil, Check, Clock, BarChart3, Network, PieChart, Shapes, GitFork, Settings, User, ChevronDown, Sparkles, Maximize2, Minimize2, Copy, Download, MoreHorizontal, FileCode2, Eye, ThumbsUp, ThumbsDown, RotateCw, Bot, Images, PanelLeft, PanelRight } from 'lucide-react';
+import { MessageSquare, Package, Plus, Menu, X, Send, Image, Film, Layout, Code, Wand2, Play, RefreshCw, GitCompare, Trash2, Pencil, Check, Clock, BarChart3, Network, PieChart, Shapes, GitFork, Settings, User, ChevronDown, Sparkles, Maximize2, Minimize2, Copy, Download, MoreHorizontal, FileCode2, Eye, ThumbsUp, ThumbsDown, RotateCw, Bot, Images, PanelLeft, PanelRight, FolderOpen, SquarePen } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import ReactMarkdown from 'react-markdown';
 import { useChatStore } from '@/lib/store/chat-store';
@@ -91,6 +91,15 @@ const GenesisApp = () => {
   const [codeVersions, setCodeVersions] = useState<{ code: string; renderer: RendererType; messageIndex: number; versionNumber: number }[]>([]);
   const [activeVersionNumber, setActiveVersionNumber] = useState<number | null>(null);
   const [isVersionDropdownOpen, setIsVersionDropdownOpen] = useState(false);
+
+  // States for projects system
+  const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
+  const [movingChatId, setMovingChatId] = useState<string | null>(null);
+  const [isMoveToProjectOpen, setIsMoveToProjectOpen] = useState(false);
+  const [chatMenuOpenId, setChatMenuOpenId] = useState<string | null>(null);
+  const [isCreateProjectOpen, setIsCreateProjectOpen] = useState(false);
+  const [newProjectName, setNewProjectName] = useState('');
+  const [newProjectDesc, setNewProjectDesc] = useState('');
 
   // Helper to extract all versions from current messages
   const getVersionsFromMessages = (msgs: { type: string; content: string }[]) => {
@@ -300,6 +309,9 @@ const GenesisApp = () => {
     if (!chatId) {
       const title = userMessage.length > 40 ? userMessage.substring(0, 40) + '...' : userMessage;
       chatId = chatStore.createChat(title);
+      if (activeProjectId) {
+        chatStore.moveToProject(chatId, activeProjectId);
+      }
       setActiveChatId(chatId);
     }
 
@@ -638,19 +650,37 @@ const GenesisApp = () => {
                 onClick={startNewChat}
                 className="w-full flex items-center gap-3 px-3 py-2 rounded-lg bg-[#1a6adf] hover:bg-[#1a6adf]/90 dark:bg-white text-white dark:text-black dark:hover:bg-gray-100 transition-colors text-sm font-medium shadow-sm cursor-pointer"
               >
-                <Plus size={18} />
-                <span>New Creation</span>
+                <SquarePen size={18} />
+                <span>New chat</span>
               </button>
               
               <button
-                onClick={() => selectChat(sortedChats[0]?.id || '')}
-                disabled={sortedChats.length === 0}
-                className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-[#3a6aaa] hover:text-[#0a1628] hover:bg-[#1a6adf]/14 dark:text-gray-300 dark:hover:text-white dark:hover:bg-white/5 transition-colors text-sm cursor-pointer"
+                onClick={() => {
+                  if (activeChatId) {
+                    setCurrentView('chat');
+                  } else if (sortedChats.length > 0) {
+                    selectChat(sortedChats[0].id);
+                  } else {
+                    setCurrentView('home');
+                  }
+                }}
+                className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg transition-colors text-sm cursor-pointer ${currentView === 'chat' || currentView === 'home' ? 'bg-[#1a6adf]/18 dark:bg-white/10 font-medium text-[#0a1628] dark:text-white shadow-sm' : 'text-[#3a6aaa] hover:text-[#0a1628] hover:bg-[#1a6adf]/14 dark:text-gray-300 dark:hover:text-white dark:hover:bg-white/5'}`}
               >
                 <MessageSquare size={18} />
-                <span>Chat History</span>
-                {hydrated && sortedChats.length > 0 && (
-                  <span className="ml-auto text-xs bg-gray-300/60 dark:bg-white/15 text-[#1a3a6b] dark:text-gray-300 px-1.5 py-0.5 rounded-full">{sortedChats.length}</span>
+                <span>Chats</span>
+              </button>
+
+              <button
+                onClick={() => {
+                  setCurrentView('projects');
+                  setActiveProjectId(null);
+                }}
+                className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg transition-colors text-sm cursor-pointer ${currentView === 'projects' ? 'bg-[#1a6adf]/18 dark:bg-white/10 font-medium text-[#0a1628] dark:text-white shadow-sm' : 'text-[#3a6aaa] hover:text-[#0a1628] hover:bg-[#1a6adf]/14 dark:text-gray-300 dark:hover:text-white dark:hover:bg-white/5'}`}
+              >
+                <FolderOpen size={18} />
+                <span>Projects</span>
+                {hydrated && chatStore.projects.length > 0 && (
+                  <span className="ml-auto text-xs bg-gray-300/60 dark:bg-white/15 text-[#1a3a6b] dark:text-gray-300 px-1.5 py-0.5 rounded-full">{chatStore.projects.length}</span>
                 )}
               </button>
 
@@ -704,25 +734,69 @@ const GenesisApp = () => {
                         <>
                           <div className="flex-1 min-w-0" onClick={() => selectChat(chat.id)}>
                             <div className="text-sm font-medium truncate">{chat.title}</div>
-                            <div className="text-xs text-gray-500 dark:text-gray-500">
+                            <div className="text-xs text-gray-500 dark:text-gray-500 flex items-center gap-1 truncate">
                               {formatDate(chat.updatedAt)} · {chat.messages.length} msgs
+                              {chat.projectId && (() => {
+                                const p = chatStore.projects.find(proj => proj.id === chat.projectId);
+                                return p ? (
+                                  <>
+                                    · <span className="text-[#1a6adf] dark:text-[#60aaff] truncate font-medium">#{p.name}</span>
+                                  </>
+                                ) : null;
+                              })()}
                             </div>
                           </div>
-                          <div className="hidden group-hover:flex items-center gap-0.5 flex-shrink-0">
+                          <div className="flex-shrink-0 relative">
                             <button
-                              onClick={(e) => { e.stopPropagation(); startRename(chat.id, chat.title); }}
-                              className="p-1 hover:bg-gray-300 dark:hover:bg-white/10 rounded text-gray-500 dark:text-gray-400"
-                              title="Rename"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setChatMenuOpenId(chatMenuOpenId === chat.id ? null : chat.id);
+                              }}
+                              className={`p-1 rounded transition-colors cursor-pointer ${chatMenuOpenId === chat.id ? 'bg-gray-200 dark:bg-white/15 text-gray-700 dark:text-white' : 'opacity-0 group-hover:opacity-100 text-gray-400 hover:text-gray-700 dark:hover:text-white hover:bg-gray-200 dark:hover:bg-white/10'}`}
                             >
-                              <Pencil size={12} />
+                              <MoreHorizontal size={14} />
                             </button>
-                            <button
-                              onClick={(e) => { e.stopPropagation(); deleteChat(chat.id); }}
-                              className="p-1 hover:bg-red-100 dark:hover:bg-red-950/30 rounded text-gray-500 dark:text-gray-400 hover:text-red-600 dark:hover:text-red-400"
-                              title="Delete"
-                            >
-                              <Trash2 size={12} />
-                            </button>
+
+                            {/* Three-dot dropdown menu */}
+                            {chatMenuOpenId === chat.id && (
+                              <>
+                                <div className="fixed inset-0 z-30" onClick={() => setChatMenuOpenId(null)} />
+                                <div className="absolute right-0 top-7 z-40 w-44 bg-white dark:bg-[#1a1525] border border-gray-200 dark:border-white/10 rounded-xl shadow-xl overflow-hidden animate-fade-in">
+                                  <button
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setChatMenuOpenId(null);
+                                      setMovingChatId(chat.id);
+                                      setIsMoveToProjectOpen(true);
+                                    }}
+                                    className="w-full flex items-center gap-2.5 px-3 py-2 text-xs text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-white/5 transition-colors"
+                                  >
+                                    <FolderOpen size={13} /> Move to project
+                                  </button>
+                                  <button
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setChatMenuOpenId(null);
+                                      startRename(chat.id, chat.title);
+                                    }}
+                                    className="w-full flex items-center gap-2.5 px-3 py-2 text-xs text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-white/5 transition-colors"
+                                  >
+                                    <Pencil size={13} /> Rename
+                                  </button>
+                                  <div className="border-t border-gray-100 dark:border-white/5" />
+                                  <button
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setChatMenuOpenId(null);
+                                      deleteChat(chat.id);
+                                    }}
+                                    className="w-full flex items-center gap-2.5 px-3 py-2 text-xs text-red-500 hover:bg-red-50 dark:hover:bg-red-950/20 transition-colors"
+                                  >
+                                    <Trash2 size={13} /> Delete
+                                  </button>
+                                </div>
+                              </>
+                            )}
                           </div>
                         </>
                       )}
@@ -732,18 +806,24 @@ const GenesisApp = () => {
               </div>
             </div>
             
-            {/* Footer with settings */}
+            {/* Footer - Account & Settings */}
             <div className="border-t border-gray-200 dark:border-white/10 pt-3 flex items-center justify-between">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-full bg-[#0a1628] dark:bg-[#60aaff]/20 border border-[#0a1628]/20 dark:border-[#60aaff]/40 flex items-center justify-center text-xs font-bold text-white dark:text-[#60aaff] flex-shrink-0 select-none">
+                  G
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-gray-800 dark:text-gray-200 truncate">Genesis User</p>
+                  <p className="text-[10px] text-gray-400 dark:text-gray-500">Free plan</p>
+                </div>
+              </div>
               <button 
                 onClick={() => setIsSettingsOpen(true)}
-                className="flex items-center gap-2 p-1.5 text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white rounded-lg hover:bg-gray-100 dark:hover:bg-white/5 transition-all text-sm font-medium cursor-pointer"
+                className="p-1.5 text-gray-400 hover:text-gray-700 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-white/5 rounded-lg transition-all cursor-pointer flex-shrink-0"
+                title="Settings"
               >
                 <Settings size={18} />
-                <span>Settings</span>
               </button>
-              <div className="w-7 h-7 rounded-full bg-[#60aaff]/20 border border-[#60aaff]/40 flex items-center justify-center text-xs font-semibold text-[#60aaff]">
-                C
-              </div>
             </div>
           </div>
         ) : (
@@ -789,21 +869,43 @@ const GenesisApp = () => {
             <button 
               onClick={startNewChat}
               className="w-9 h-9 rounded-lg flex items-center justify-center text-[#3a6aaa] hover:text-[#0a1628] hover:bg-[#1a6adf]/14 dark:text-gray-400 dark:hover:text-white dark:hover:bg-white/10 transition-all cursor-pointer"
-              title="New Creation"
+              title="New chat"
             >
-              <Plus size={18} />
+              <SquarePen size={18} />
             </button>
 
             {/* Chat History Icon */}
             <button 
-              onClick={() => setSidebarOpen(true)}
-              className="w-9 h-9 rounded-lg flex items-center justify-center text-[#3a6aaa] hover:text-[#0a1628] hover:bg-[#1a6adf]/14 dark:text-gray-400 dark:hover:text-white dark:hover:bg-white/10 transition-all cursor-pointer relative"
-              title="Chat History"
+              onClick={() => {
+                setSidebarOpen(true);
+                if (activeChatId) {
+                  setCurrentView('chat');
+                } else if (sortedChats.length > 0) {
+                  selectChat(sortedChats[0].id);
+                } else {
+                  setCurrentView('home');
+                }
+              }}
+              className={`w-9 h-9 rounded-lg flex items-center justify-center transition-all cursor-pointer ${currentView === 'chat' || currentView === 'home' ? 'bg-[#1a6adf]/18 text-[#0a1628] border border-[#1a6adf]/30 dark:bg-[#60aaff]/15 dark:text-[#60aaff] dark:border-[#60aaff]/20' : 'text-[#3a6aaa] hover:text-[#0a1628] hover:bg-[#1a6adf]/14 dark:text-gray-400 dark:hover:text-white dark:hover:bg-white/10'}`}
+              title="Chats"
             >
               <MessageSquare size={18} />
               {hydrated && sortedChats.length > 0 && (
                 <span className="absolute top-1 right-1 w-2 h-2 bg-[#1a6adf] dark:bg-[#60aaff] rounded-full" />
               )}
+            </button>
+
+            {/* Projects Icon */}
+            <button 
+              onClick={() => {
+                setSidebarOpen(true);
+                setCurrentView('projects');
+                setActiveProjectId(null);
+              }}
+              className={`w-9 h-9 rounded-lg flex items-center justify-center transition-all cursor-pointer ${currentView === 'projects' ? 'bg-[#1a6adf]/18 text-[#0a1628] border border-[#1a6adf]/30 dark:bg-[#60aaff]/15 dark:text-[#60aaff] dark:border-[#60aaff]/20' : 'text-[#3a6aaa] hover:text-[#0a1628] hover:bg-[#1a6adf]/14 dark:text-gray-400 dark:hover:text-white dark:hover:bg-white/10'}`}
+              title="Projects"
+            >
+              <FolderOpen size={18} />
             </button>
 
             {/* Gallery */}
@@ -827,8 +929,12 @@ const GenesisApp = () => {
             </button>
 
             {/* Avatar */}
-            <div className="w-7 h-7 rounded-full bg-[#1a6adf]/20 border border-[#1a6adf]/40 dark:bg-[#60aaff]/20 dark:border-[#60aaff]/40 flex items-center justify-center text-xs font-semibold text-[#1a6adf] dark:text-[#60aaff] cursor-pointer" title="Account">
-              C
+            <div 
+              onClick={() => setIsSettingsOpen(true)}
+              className="w-8 h-8 rounded-full bg-[#0a1628] dark:bg-[#60aaff]/20 border border-[#0a1628]/20 dark:border-[#60aaff]/40 flex items-center justify-center text-xs font-bold text-white dark:text-[#60aaff] cursor-pointer select-none" 
+              title="Genesis User"
+            >
+              G
             </div>
           </div>
         )}
@@ -976,6 +1082,188 @@ const GenesisApp = () => {
                       );
                     })}
                   </div>
+                </div>
+              </div>
+            ) : currentView === 'projects' ? (
+              /* Projects View */
+              <div className="flex-1 overflow-y-auto p-8 animate-fade-in bg-transparent">
+                <div className="max-w-5xl mx-auto">
+                  {activeProjectId ? (
+                    /* Project Detail View */
+                    <div>
+                      {/* Back button */}
+                      <button
+                        onClick={() => setActiveProjectId(null)}
+                        className="flex items-center gap-2 text-sm text-gray-500 hover:text-gray-900 dark:hover:text-white mb-6 cursor-pointer"
+                      >
+                        ← Back to Projects
+                      </button>
+
+                      {(() => {
+                        const project = chatStore.projects.find(p => p.id === activeProjectId);
+                        if (!project) return null;
+
+                        const projectChats = chatStore.chats.filter(c => c.projectId === project.id);
+
+                        return (
+                          <div>
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8 border-b border-gray-200 dark:border-white/10 pb-6">
+                              <div>
+                                <h1 className="text-3xl font-bold flex items-center gap-3 text-gray-900 dark:text-white">
+                                  <FolderOpen className="text-[#1a6adf] dark:text-[#60aaff]" size={28} />
+                                  {project.name}
+                                </h1>
+                                {project.description && (
+                                  <p className="text-gray-500 dark:text-gray-400 mt-2 text-sm max-w-2xl">{project.description}</p>
+                                )}
+                                <p className="text-xs text-gray-400 mt-1">Created on {formatDate(project.createdAt)}</p>
+                              </div>
+                              
+                              <div className="flex items-center gap-2">
+                                <button
+                                  onClick={() => {
+                                    const newChatId = chatStore.createChat(`New Chat in ${project.name}`);
+                                    chatStore.moveToProject(newChatId, project.id);
+                                    setActiveChatId(newChatId);
+                                    setCurrentView('chat');
+                                    setMessages([]);
+                                    setP5Code('');
+                                    setEditableCode('');
+                                    setShowArtifact(false);
+                                  }}
+                                  className="px-4 py-2 bg-[#1a6adf] hover:bg-[#1a6adf]/90 dark:bg-white text-white dark:text-black dark:hover:bg-gray-100 rounded-xl text-sm font-medium transition-colors flex items-center gap-2 shadow-sm cursor-pointer"
+                                >
+                                  <Plus size={16} /> New Chat in Project
+                                </button>
+                                <button
+                                  onClick={() => {
+                                    if (confirm('Are you sure you want to delete this project? The chats inside will not be deleted.')) {
+                                      chatStore.deleteProject(project.id);
+                                      setActiveProjectId(null);
+                                    }
+                                  }}
+                                  className="p-2 border border-red-200 dark:border-red-950/30 text-red-500 hover:bg-red-50 dark:hover:bg-red-950/20 rounded-xl transition-colors cursor-pointer"
+                                  title="Delete Project"
+                                >
+                                  <Trash2 size={16} />
+                                </button>
+                              </div>
+                            </div>
+
+                            {projectChats.length === 0 ? (
+                              <div className="flex flex-col items-center justify-center py-20 text-center">
+                                <MessageSquare size={48} className="text-gray-300 dark:text-gray-600 mb-4" />
+                                <h2 className="text-lg font-semibold text-gray-500 dark:text-gray-400">No chats in this project yet</h2>
+                                <p className="text-sm text-gray-400 mt-1">Create a new chat above to start working on this project.</p>
+                              </div>
+                            ) : (
+                              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                {projectChats.map(chat => (
+                                  <div
+                                    key={chat.id}
+                                    onClick={() => selectChat(chat.id)}
+                                    className="p-4 glass-panel glass-panel-hover rounded-xl cursor-pointer flex flex-col justify-between h-32 animate-fade-in"
+                                  >
+                                    <div>
+                                      <div className="flex items-center justify-between gap-2">
+                                        <h3 className="font-semibold text-sm truncate text-gray-800 dark:text-gray-200">{chat.title}</h3>
+                                        <span className="text-[10px] bg-gray-100 dark:bg-white/5 text-gray-500 px-1.5 py-0.5 rounded">
+                                          {chat.messages.length} msgs
+                                        </span>
+                                      </div>
+                                      {chat.summary && (
+                                        <p className="text-xs text-gray-500 dark:text-gray-400 mt-2 line-clamp-2">{chat.summary}</p>
+                                      )}
+                                    </div>
+                                    <div className="text-[10px] text-gray-400 mt-2">
+                                      Last active: {formatDate(chat.updatedAt)}
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })()}
+                    </div>
+                  ) : (
+                    /* Projects Grid View */
+                    <div>
+                      <div className="flex items-center justify-between mb-8">
+                        <div>
+                          <h1 className="text-3xl font-bold flex items-center gap-3 text-gray-900 dark:text-white">
+                            <FolderOpen size={28} className="text-[#1a6adf] dark:text-[#60aaff]" />
+                            Projects
+                          </h1>
+                          <p className="text-gray-600 dark:text-gray-400 mt-1">Organize your creative visual workspaces</p>
+                        </div>
+                        
+                        <button
+                          onClick={() => {
+                            setNewProjectName('');
+                            setNewProjectDesc('');
+                            setIsCreateProjectOpen(true);
+                          }}
+                          className="px-4 py-2 bg-[#1a6adf] dark:bg-white text-white dark:text-black rounded-xl hover:bg-[#1a6adf]/90 dark:hover:bg-gray-100 transition-colors flex items-center gap-2 cursor-pointer text-sm font-medium shadow-sm"
+                        >
+                          <Plus size={18} /> New Project
+                        </button>
+                      </div>
+
+                      {chatStore.projects.length === 0 ? (
+                        <div className="flex flex-col items-center justify-center py-20 text-center animate-fade-in">
+                          <FolderOpen size={64} className="text-gray-400 dark:text-gray-700 mb-4" />
+                          <h2 className="text-xl font-semibold text-gray-700 dark:text-gray-400 mb-2">No projects yet</h2>
+                          <p className="text-gray-500 dark:text-gray-500 text-sm max-w-sm">Create a project to group related codes, visual canvases, and chat conversations.</p>
+                          <button 
+                            onClick={() => {
+                              setNewProjectName('');
+                              setNewProjectDesc('');
+                              setIsCreateProjectOpen(true);
+                            }}
+                            className="mt-6 px-6 py-3 bg-[#1a6adf] dark:bg-white text-white dark:text-black rounded-xl hover:bg-[#1a6adf]/90 dark:hover:bg-gray-100 transition-colors flex items-center gap-2 cursor-pointer text-sm font-medium"
+                          >
+                            <Plus size={18} /> Create First Project
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 animate-fade-in">
+                          {chatStore.projects.map(project => {
+                            const projectChatsCount = chatStore.chats.filter(c => c.projectId === project.id).length;
+                            return (
+                              <div
+                                key={project.id}
+                                onClick={() => setActiveProjectId(project.id)}
+                                className="p-5 glass-panel glass-panel-hover rounded-2xl cursor-pointer flex flex-col justify-between min-h-[160px] group relative"
+                              >
+                                <div>
+                                  <div className="flex items-start justify-between gap-3">
+                                    <div className="p-2 bg-[#1a6adf]/10 dark:bg-white/5 text-[#1a6adf] dark:text-[#60aaff] rounded-lg">
+                                      <FolderOpen size={20} />
+                                    </div>
+                                    <span className="text-[10px] text-gray-400 group-hover:text-[#1a6adf] dark:group-hover:text-[#60aaff] transition-colors font-mono">
+                                      {projectChatsCount} chat{projectChatsCount !== 1 ? 's' : ''}
+                                    </span>
+                                  </div>
+                                  <h3 className="font-bold text-base mt-4 text-gray-800 dark:text-gray-100 group-hover:text-[#1a6adf] dark:group-hover:text-[#60aaff] transition-colors truncate">
+                                    {project.name}
+                                  </h3>
+                                  {project.description && (
+                                    <p className="text-xs text-gray-400 mt-2 line-clamp-2">{project.description}</p>
+                                  )}
+                                </div>
+                                
+                                <div className="text-[10px] text-gray-400 mt-4 flex items-center justify-between border-t border-gray-100 dark:border-white/5 pt-3">
+                                  <span>Created: {formatDate(project.createdAt)}</span>
+                                  <span className="opacity-0 group-hover:opacity-100 transition-opacity font-medium">Open →</span>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
             ) : currentView === 'gallery' ? (
@@ -1379,6 +1667,162 @@ const GenesisApp = () => {
           )}
         </div>
       </div>
+
+      {/* Move to Project Modal */}
+      {isMoveToProjectOpen && movingChatId && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-[#151121] border border-gray-200 dark:border-white/10 rounded-2xl w-full max-w-sm overflow-hidden shadow-2xl animate-fade-in text-gray-900 dark:text-white">
+            <div className="p-5 border-b border-gray-100 dark:border-white/5 flex items-center justify-between">
+              <h3 className="font-bold text-base flex items-center gap-2">
+                <FolderOpen className="text-[#1a6adf] dark:text-[#60aaff]" size={18} />
+                Move to Project
+              </h3>
+              <button 
+                onClick={() => {
+                  setIsMoveToProjectOpen(false);
+                  setMovingChatId(null);
+                }}
+                className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/5 rounded-lg cursor-pointer"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="p-4 max-h-60 overflow-y-auto space-y-1">
+              {/* Unassign option */}
+              <button
+                onClick={() => {
+                  chatStore.moveToProject(movingChatId, null);
+                  setIsMoveToProjectOpen(false);
+                  setMovingChatId(null);
+                }}
+                className="w-full text-left px-3 py-2 hover:bg-gray-100 dark:hover:bg-white/5 rounded-lg transition-colors flex items-center justify-between text-sm text-gray-500 cursor-pointer"
+              >
+                <span>None (Remove from Project)</span>
+                {!chatStore.chats.find(c => c.id === movingChatId)?.projectId && (
+                  <Check size={14} className="text-[#1a6adf] dark:text-[#60aaff]" />
+                )}
+              </button>
+              
+              {chatStore.projects.map(project => {
+                const isSelected = chatStore.chats.find(c => c.id === movingChatId)?.projectId === project.id;
+                return (
+                  <button
+                    key={project.id}
+                    onClick={() => {
+                      chatStore.moveToProject(movingChatId, project.id);
+                      setIsMoveToProjectOpen(false);
+                      setMovingChatId(null);
+                    }}
+                    className={`w-full text-left px-3 py-2 hover:bg-gray-100 dark:hover:bg-white/5 rounded-lg transition-colors flex items-center justify-between text-sm cursor-pointer ${isSelected ? 'text-[#1a6adf] dark:text-[#60aaff] font-medium bg-[#1a6adf]/5 dark:bg-[#60aaff]/5' : 'text-gray-700 dark:text-gray-300'}`}
+                  >
+                    <span className="truncate">{project.name}</span>
+                    {isSelected && <Check size={14} />}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="p-4 border-t border-gray-100 dark:border-white/5 bg-gray-50 dark:bg-black/20 flex gap-2">
+              <button
+                onClick={() => {
+                  setIsMoveToProjectOpen(false);
+                  setNewProjectName('');
+                  setNewProjectDesc('');
+                  setIsCreateProjectOpen(true);
+                }}
+                className="w-full py-2 bg-gray-200 hover:bg-gray-300 dark:bg-white/10 dark:hover:bg-white/15 rounded-xl text-xs font-semibold text-gray-800 dark:text-gray-200 transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Plus size={14} /> Create New Project
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Create Project Modal */}
+      {isCreateProjectOpen && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-[#151121] border border-gray-200 dark:border-white/10 rounded-2xl w-full max-w-md overflow-hidden shadow-2xl animate-fade-in text-gray-900 dark:text-white">
+            <div className="p-5 border-b border-gray-100 dark:border-white/5 flex items-center justify-between">
+              <h3 className="font-bold text-base flex items-center gap-2">
+                <FolderOpen className="text-[#1a6adf] dark:text-[#60aaff]" size={18} />
+                Create New Project
+              </h3>
+              <button 
+                onClick={() => setIsCreateProjectOpen(false)}
+                className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/5 rounded-lg cursor-pointer"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1.5">Project Name</label>
+                <input
+                  type="text"
+                  value={newProjectName}
+                  onChange={e => setNewProjectName(e.target.value)}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter' && newProjectName.trim()) {
+                      const id = chatStore.createProject(newProjectName.trim(), newProjectDesc.trim());
+                      if (movingChatId) {
+                        chatStore.moveToProject(movingChatId, id);
+                        setMovingChatId(null);
+                      }
+                      setIsCreateProjectOpen(false);
+                      setNewProjectName('');
+                      setNewProjectDesc('');
+                    }
+                  }}
+                  placeholder="e.g. Visual Experiments"
+                  className="w-full px-3 py-2.5 bg-gray-50 dark:bg-white/5 border border-gray-200 dark:border-white/10 rounded-xl text-sm text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1a6adf]/40 dark:focus:ring-[#60aaff]/30 transition-all"
+                  autoFocus
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1.5">Description <span className="font-normal text-gray-400">(optional)</span></label>
+                <textarea
+                  value={newProjectDesc}
+                  onChange={e => setNewProjectDesc(e.target.value)}
+                  placeholder="What is this project about?"
+                  rows={2}
+                  className="w-full px-3 py-2.5 bg-gray-50 dark:bg-white/5 border border-gray-200 dark:border-white/10 rounded-xl text-sm text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1a6adf]/40 dark:focus:ring-[#60aaff]/30 transition-all resize-none"
+                />
+              </div>
+            </div>
+
+            <div className="p-5 pt-0 flex items-center justify-end gap-2">
+              <button
+                onClick={() => setIsCreateProjectOpen(false)}
+                className="px-4 py-2 text-sm text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-white/5 rounded-xl transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => {
+                  if (newProjectName.trim()) {
+                    const id = chatStore.createProject(newProjectName.trim(), newProjectDesc.trim());
+                    if (movingChatId) {
+                      chatStore.moveToProject(movingChatId, id);
+                      setMovingChatId(null);
+                    }
+                    setIsCreateProjectOpen(false);
+                    setNewProjectName('');
+                    setNewProjectDesc('');
+                  }
+                }}
+                disabled={!newProjectName.trim()}
+                className={`px-5 py-2 rounded-xl text-sm font-medium transition-colors cursor-pointer ${newProjectName.trim() ? 'bg-[#1a6adf] dark:bg-white text-white dark:text-black hover:bg-[#1a6adf]/90 dark:hover:bg-gray-100 shadow-sm' : 'bg-gray-200 dark:bg-white/10 text-gray-400 dark:text-gray-600 cursor-not-allowed'}`}
+              >
+                Create Project
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Settings Modal */}
       <SettingsModal isOpen={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} />
     </div>

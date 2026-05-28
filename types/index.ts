@@ -60,7 +60,7 @@ export interface Chat {
   updatedAt: Date;
   summary?: string; // Rangkuman chat untuk context
   lastSummarizedIndex?: number; // Index message terakhir yang sudah dirangkum
-  folderId?: string;
+  projectId?: string;
   isStarred: boolean;
   totalTokens: number;
 }
@@ -141,11 +141,11 @@ export interface UsageStats {
   }>;
 }
 
-// Types for Folders
-export interface Folder {
+// Types for Projects
+export interface Project {
   id: string;
   name: string;
-  parentId?: string;
+  description?: string;
   chatIds: string[];
   createdAt: Date;
 }
