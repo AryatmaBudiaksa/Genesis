@@ -599,8 +599,16 @@ const GenesisApp = () => {
       {/* Animated fluid gradient background for dark mode */}
       <div className="absolute inset-0 z-0 opacity-0 dark:opacity-100 transition-opacity duration-700 pointer-events-none theme-claude-gradient" />
 
+      {/* Sidebar Overlay Backdrop for Mobile */}
+      {sidebarOpen && (
+        <div 
+          onClick={() => setSidebarOpen(false)} 
+          className="md:hidden fixed inset-0 bg-black/20 dark:bg-black/40 backdrop-blur-sm z-20 animate-fade-in"
+        />
+      )}
+
       {/* Sidebar */}
-      <div className={`${sidebarOpen ? 'w-64' : 'w-14'} transition-all duration-300 sidebar-panel overflow-hidden flex-shrink-0 flex flex-col z-20`}>
+      <div className={`${sidebarOpen ? 'w-64 absolute md:relative z-30 shadow-2xl md:shadow-none h-full' : 'hidden md:flex w-14 z-20'} transition-all duration-300 sidebar-panel overflow-hidden flex-shrink-0 flex flex-col`}>
         {sidebarOpen ? (
           /* Expanded Sidebar */
           <div className="p-4 w-64 flex flex-col h-full animate-fade-in">
@@ -835,8 +843,8 @@ const GenesisApp = () => {
               className="group w-9 h-9 rounded-lg flex items-center justify-center text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-[#60aaff]/15 transition-all cursor-pointer relative"
               title="Expand sidebar"
             >
-              <PanelLeft size={18} className="hidden group-hover:block animate-fade-in" />
-              <div className="w-5.5 h-5.5 flex items-center justify-center block group-hover:hidden animate-fade-in">
+              <PanelLeft size={18} className="absolute opacity-0 group-hover:opacity-100 transition-all duration-300 ease-in-out" />
+              <div className="w-5.5 h-5.5 absolute opacity-100 group-hover:opacity-0 transition-all duration-300 ease-in-out flex items-center justify-center">
                 <svg className="w-full h-full" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
                   <defs>
                     <linearGradient id="genesisGradSidebarCollapsed" x1="0%" y1="0%" x2="100%" y2="100%">
@@ -865,76 +873,79 @@ const GenesisApp = () => {
               </div>
             </button>
             
-            {/* New chat */}
-            <button 
-              onClick={startNewChat}
-              className="w-9 h-9 rounded-lg flex items-center justify-center text-[#3a6aaa] hover:text-[#0a1628] hover:bg-[#1a6adf]/14 dark:text-gray-400 dark:hover:text-white dark:hover:bg-white/10 transition-all cursor-pointer"
-              title="New chat"
-            >
-              <SquarePen size={18} />
-            </button>
+            {/* Collapsed Sidebar Items (Hidden on Mobile) */}
+            <div className="hidden md:flex flex-col items-center gap-4 flex-1 w-full">
+              {/* New chat */}
+              <button 
+                onClick={startNewChat}
+                className="w-9 h-9 rounded-lg flex items-center justify-center text-[#3a6aaa] hover:text-[#0a1628] hover:bg-[#1a6adf]/14 dark:text-gray-400 dark:hover:text-white dark:hover:bg-white/10 transition-all cursor-pointer"
+                title="New chat"
+              >
+                <SquarePen size={18} />
+              </button>
 
-            {/* Chat History Icon */}
-            <button 
-              onClick={() => {
-                setSidebarOpen(true);
-                if (activeChatId) {
-                  setCurrentView('chat');
-                } else if (sortedChats.length > 0) {
-                  selectChat(sortedChats[0].id);
-                } else {
-                  setCurrentView('home');
-                }
-              }}
-              className={`w-9 h-9 rounded-lg flex items-center justify-center transition-all cursor-pointer ${currentView === 'chat' || currentView === 'home' ? 'bg-[#1a6adf]/18 text-[#0a1628] border border-[#1a6adf]/30 dark:bg-[#60aaff]/15 dark:text-[#60aaff] dark:border-[#60aaff]/20' : 'text-[#3a6aaa] hover:text-[#0a1628] hover:bg-[#1a6adf]/14 dark:text-gray-400 dark:hover:text-white dark:hover:bg-white/10'}`}
-              title="Chats"
-            >
-              <MessageSquare size={18} />
-              {hydrated && sortedChats.length > 0 && (
-                <span className="absolute top-1 right-1 w-2 h-2 bg-[#1a6adf] dark:bg-[#60aaff] rounded-full" />
-              )}
-            </button>
+              {/* Chat History Icon */}
+              <button 
+                onClick={() => {
+                  setSidebarOpen(true);
+                  if (activeChatId) {
+                    setCurrentView('chat');
+                  } else if (sortedChats.length > 0) {
+                    selectChat(sortedChats[0].id);
+                  } else {
+                    setCurrentView('home');
+                  }
+                }}
+                className={`w-9 h-9 rounded-lg flex items-center justify-center transition-all cursor-pointer relative ${currentView === 'chat' || currentView === 'home' ? 'bg-[#1a6adf]/18 text-[#0a1628] border border-[#1a6adf]/30 dark:bg-[#60aaff]/15 dark:text-[#60aaff] dark:border-[#60aaff]/20' : 'text-[#3a6aaa] hover:text-[#0a1628] hover:bg-[#1a6adf]/14 dark:text-gray-400 dark:hover:text-white dark:hover:bg-white/10'}`}
+                title="Chats"
+              >
+                <MessageSquare size={18} />
+                {hydrated && sortedChats.length > 0 && (
+                  <span className="absolute top-1 right-1 w-2 h-2 bg-[#1a6adf] dark:bg-[#60aaff] rounded-full" />
+                )}
+              </button>
 
-            {/* Projects Icon */}
-            <button 
-              onClick={() => {
-                setSidebarOpen(true);
-                setCurrentView('projects');
-                setActiveProjectId(null);
-              }}
-              className={`w-9 h-9 rounded-lg flex items-center justify-center transition-all cursor-pointer ${currentView === 'projects' ? 'bg-[#1a6adf]/18 text-[#0a1628] border border-[#1a6adf]/30 dark:bg-[#60aaff]/15 dark:text-[#60aaff] dark:border-[#60aaff]/20' : 'text-[#3a6aaa] hover:text-[#0a1628] hover:bg-[#1a6adf]/14 dark:text-gray-400 dark:hover:text-white dark:hover:bg-white/10'}`}
-              title="Projects"
-            >
-              <FolderOpen size={18} />
-            </button>
+              {/* Projects Icon */}
+              <button 
+                onClick={() => {
+                  setSidebarOpen(true);
+                  setCurrentView('projects');
+                  setActiveProjectId(null);
+                }}
+                className={`w-9 h-9 rounded-lg flex items-center justify-center transition-all cursor-pointer ${currentView === 'projects' ? 'bg-[#1a6adf]/18 text-[#0a1628] border border-[#1a6adf]/30 dark:bg-[#60aaff]/15 dark:text-[#60aaff] dark:border-[#60aaff]/20' : 'text-[#3a6aaa] hover:text-[#0a1628] hover:bg-[#1a6adf]/14 dark:text-gray-400 dark:hover:text-white dark:hover:bg-white/10'}`}
+                title="Projects"
+              >
+                <FolderOpen size={18} />
+              </button>
 
-            {/* Gallery */}
-            <button 
-              onClick={openGallery}
-              className={`w-9 h-9 rounded-lg flex items-center justify-center transition-all cursor-pointer ${currentView === 'gallery' ? 'bg-[#1a6adf]/18 text-[#0a1628] border border-[#1a6adf]/30 dark:bg-[#60aaff]/15 dark:text-[#60aaff] dark:border-[#60aaff]/20' : 'text-[#3a6aaa] hover:text-[#0a1628] hover:bg-[#1a6adf]/14 dark:text-gray-400 dark:hover:text-white dark:hover:bg-white/10'}`}
-              title="Gallery"
-            >
-              <Images size={18} />
-            </button>
+              {/* Gallery */}
+              <button 
+                onClick={openGallery}
+                className={`w-9 h-9 rounded-lg flex items-center justify-center transition-all cursor-pointer ${currentView === 'gallery' ? 'bg-[#1a6adf]/18 text-[#0a1628] border border-[#1a6adf]/30 dark:bg-[#60aaff]/15 dark:text-[#60aaff] dark:border-[#60aaff]/20' : 'text-[#3a6aaa] hover:text-[#0a1628] hover:bg-[#1a6adf]/14 dark:text-gray-400 dark:hover:text-white dark:hover:bg-white/10'}`}
+                title="Gallery"
+              >
+                <Images size={18} />
+              </button>
 
-            <div className="flex-1" />
+              <div className="flex-1" />
 
-            {/* Settings */}
-            <button 
-              onClick={() => setIsSettingsOpen(true)}
-              className="w-9 h-9 rounded-lg flex items-center justify-center text-[#3a6aaa] hover:text-[#0a1628] hover:bg-[#1a6adf]/14 dark:text-gray-400 dark:hover:text-white dark:hover:bg-white/10 transition-all cursor-pointer"
-              title="Settings"
-            >
-              <Settings size={18} />
-            </button>
+              {/* Settings */}
+              <button 
+                onClick={() => setIsSettingsOpen(true)}
+                className="w-9 h-9 rounded-lg flex items-center justify-center text-[#3a6aaa] hover:text-[#0a1628] hover:bg-[#1a6adf]/14 dark:text-gray-400 dark:hover:text-white dark:hover:bg-white/10 transition-all cursor-pointer"
+                title="Settings"
+              >
+                <Settings size={18} />
+              </button>
 
-            {/* Avatar */}
-            <div 
-              onClick={() => setIsSettingsOpen(true)}
-              className="w-8 h-8 rounded-full bg-[#0a1628] dark:bg-[#60aaff]/20 border border-[#0a1628]/20 dark:border-[#60aaff]/40 flex items-center justify-center text-xs font-bold text-white dark:text-[#60aaff] cursor-pointer select-none" 
-              title="Genesis User"
-            >
-              G
+              {/* Avatar */}
+              <div 
+                onClick={() => setIsSettingsOpen(true)}
+                className="w-8 h-8 rounded-full bg-[#0a1628] dark:bg-[#60aaff]/20 border border-[#0a1628]/20 dark:border-[#60aaff]/40 flex items-center justify-center text-xs font-bold text-white dark:text-[#60aaff] cursor-pointer select-none" 
+                title="Genesis User"
+              >
+                G
+              </div>
             </div>
           </div>
         )}
@@ -960,6 +971,44 @@ const GenesisApp = () => {
             {/* Header */}
             <div className="border-b border-[#1e468c]/12 dark:border-white/10 p-4 flex items-center justify-between flex-shrink-0 bg-[#fffaf0]/28 dark:bg-transparent backdrop-blur-md dark:backdrop-blur-none">
               <div className="flex items-center gap-3">
+                {/* Logo toggle button on mobile when sidebar is hidden */}
+                {!sidebarOpen && (
+                  <button
+                    onClick={() => setSidebarOpen(true)}
+                    className="group md:hidden w-8 h-8 rounded-lg flex items-center justify-center hover:bg-[#60aaff]/15 transition-all cursor-pointer mr-1 relative"
+                    title="Open sidebar"
+                  >
+                    <PanelLeft size={18} className="absolute opacity-0 group-hover:opacity-100 transition-all duration-300 ease-in-out text-gray-500 dark:text-gray-400" />
+                    <div className="w-5.5 h-5.5 absolute opacity-100 group-hover:opacity-0 transition-all duration-300 ease-in-out flex items-center justify-center">
+                      <svg className="w-full h-full" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <defs>
+                          <linearGradient id="genesisGradHeaderMobile" x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" stopColor="#3b82f6" />
+                            <stop offset="50%" stopColor="#60aaff" />
+                            <stop offset="100%" stopColor="#8b5cf6" />
+                          </linearGradient>
+                        </defs>
+                        <path 
+                          d="M26 16C26 21.5228 21.5228 26 16 26C10.4772 26 6 21.5228 6 16C6 10.4772 10.4772 6 16 6C19.3431 6 22.2868 7.6393 24.1002 10.1584" 
+                          stroke="url(#genesisGradHeaderMobile)" 
+                          strokeWidth="2.5" 
+                          strokeLinecap="round" 
+                        />
+                        <path 
+                          d="M16 16H25" 
+                          stroke="url(#genesisGradHeaderMobile)" 
+                          strokeWidth="2.5" 
+                          strokeLinecap="round" 
+                        />
+                        <path 
+                          d="M16 11L17.5 14.5L21 16L17.5 17.5L16 21L14.5 17.5L11 16L14.5 14.5L16 11Z" 
+                          fill="url(#genesisGradHeaderMobile)" 
+                        />
+                      </svg>
+                    </div>
+                  </button>
+                )}
+                
                 {/* Show current chat title instead of toggle button */}
                 {activeChatId && currentView === 'chat' ? (
                   <span className="text-sm font-semibold text-gray-800 dark:text-gray-200 max-w-[180px] sm:max-w-[280px] truncate select-none">
@@ -1019,7 +1068,7 @@ const GenesisApp = () => {
                   </h1>
                 </div>
                 
-                <p className="text-gray-500 dark:text-[#b8d4ff]/80 text-center max-w-md text-sm leading-relaxed mb-2">
+                <p className="hidden md:block text-gray-500 dark:text-[#b8d4ff]/80 text-center max-w-md text-sm leading-relaxed mb-2">
                   Create stunning visual content with AI. Describe what you want, and watch it come to life in real-time.
                 </p>
 
