@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import { MessageSquare, Package, Plus, Menu, X, Send, Image, Film, Layout, Code, Wand2, Play, RefreshCw, GitCompare, Trash2, Pencil, Check, Clock, BarChart3, Network, PieChart, Shapes, GitFork, Settings, User, ChevronDown, Sparkles, Maximize2, Minimize2, Copy, Download, MoreHorizontal, FileCode2, Eye, ThumbsUp, ThumbsDown, RotateCw, Bot, Images, PanelLeft, PanelRight, FolderOpen, SquarePen } from 'lucide-react';
+import { MessageSquare, Package, Plus, Menu, X, Send, Image, Film, Layout, Code, Wand2, Play, RefreshCw, GitCompare, Trash2, Pencil, Check, Clock, BarChart3, Network, PieChart, Shapes, GitFork, Settings, User, ChevronDown, Sparkles, Maximize2, Minimize2, Copy, Download, MoreHorizontal, FileCode2, Eye, ThumbsUp, ThumbsDown, RotateCw, Bot, Images, PanelLeft, PanelRight, FolderOpen, SquarePen, Search } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import ReactMarkdown from 'react-markdown';
 import { useChatStore } from '@/lib/store/chat-store';
@@ -64,6 +64,24 @@ const saveArtifacts = (artifacts: Artifact[]) => {
   localStorage.setItem('genesis-artifacts', JSON.stringify(artifacts));
 };
 
+const getRelativeTimeString = (dateInput: Date | string) => {
+  const date = new Date(dateInput);
+  const now = new Date();
+  const diffMs = now.getTime() - date.getTime();
+  const diffSecs = Math.floor(diffMs / 1000);
+  const diffMins = Math.floor(diffSecs / 60);
+  const diffHours = Math.floor(diffMins / 60);
+  const diffDays = Math.floor(diffHours / 24);
+
+  if (diffSecs < 60) return 'just now';
+  if (diffMins < 60) return `${diffMins} minute${diffMins > 1 ? 's' : ''} ago`;
+  if (diffHours < 24) return `${diffHours} hour${diffHours > 1 ? 's' : ''} ago`;
+  if (diffDays === 1) return 'yesterday';
+  if (diffDays < 7) return `${diffDays} day${diffDays > 1 ? 's' : ''} ago`;
+  
+  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+};
+
 const GenesisApp = () => {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
@@ -85,6 +103,10 @@ const GenesisApp = () => {
   const [renamingChatId, setRenamingChatId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState('');
   const [hydrated, setHydrated] = useState(false);
+  const [chatSearchQuery, setChatSearchQuery] = useState('');
+  const [isMultiSelectChats, setIsMultiSelectChats] = useState(false);
+  const [selectedChatIds, setSelectedChatIds] = useState<string[]>([]);
+  const [isMobileTemplatesOpen, setIsMobileTemplatesOpen] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   // States for version system
@@ -518,6 +540,9 @@ const GenesisApp = () => {
     setIsArtifactFullscreen(false);
     setCodeVersions([]);
     setActiveVersionNumber(null);
+    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+      setSidebarOpen(false);
+    }
   };
 
   const selectChat = (chatId: string, shouldShowArtifact = false) => {
@@ -544,6 +569,9 @@ const GenesisApp = () => {
     }
 
     setShowArtifact(hasCode ? shouldShowArtifact : false);
+    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+      setSidebarOpen(false);
+    }
   };
 
   const deleteChat = (chatId: string) => {
@@ -579,6 +607,9 @@ const GenesisApp = () => {
   const openGallery = () => {
     setCurrentView('gallery');
     setShowArtifact(false);
+    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+      setSidebarOpen(false);
+    }
   };
 
   const deleteArtifact = (artifactId: string) => {
@@ -664,15 +695,13 @@ const GenesisApp = () => {
               
               <button
                 onClick={() => {
-                  if (activeChatId) {
-                    setCurrentView('chat');
-                  } else if (sortedChats.length > 0) {
-                    selectChat(sortedChats[0].id);
-                  } else {
-                    setCurrentView('home');
+                  setCurrentView('chats');
+                  setActiveChatId(null);
+                  if (typeof window !== 'undefined' && window.innerWidth < 768) {
+                    setSidebarOpen(false);
                   }
                 }}
-                className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg transition-colors text-sm cursor-pointer ${currentView === 'chat' || currentView === 'home' ? 'bg-[#1a6adf]/18 dark:bg-white/10 font-medium text-[#0a1628] dark:text-white shadow-sm' : 'text-[#3a6aaa] hover:text-[#0a1628] hover:bg-[#1a6adf]/14 dark:text-gray-300 dark:hover:text-white dark:hover:bg-white/5'}`}
+                className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg transition-colors text-sm cursor-pointer ${currentView === 'chats' || currentView === 'chat' ? 'bg-[#1a6adf]/18 dark:bg-white/10 font-medium text-[#0a1628] dark:text-white shadow-sm' : 'text-[#3a6aaa] hover:text-[#0a1628] hover:bg-[#1a6adf]/14 dark:text-gray-300 dark:hover:text-white dark:hover:bg-white/5'}`}
               >
                 <MessageSquare size={18} />
                 <span>Chats</span>
@@ -682,6 +711,9 @@ const GenesisApp = () => {
                 onClick={() => {
                   setCurrentView('projects');
                   setActiveProjectId(null);
+                  if (typeof window !== 'undefined' && window.innerWidth < 768) {
+                    setSidebarOpen(false);
+                  }
                 }}
                 className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg transition-colors text-sm cursor-pointer ${currentView === 'projects' ? 'bg-[#1a6adf]/18 dark:bg-white/10 font-medium text-[#0a1628] dark:text-white shadow-sm' : 'text-[#3a6aaa] hover:text-[#0a1628] hover:bg-[#1a6adf]/14 dark:text-gray-300 dark:hover:text-white dark:hover:bg-white/5'}`}
               >
@@ -826,7 +858,12 @@ const GenesisApp = () => {
                 </div>
               </div>
               <button 
-                onClick={() => setIsSettingsOpen(true)}
+                onClick={() => {
+                  setIsSettingsOpen(true);
+                  if (typeof window !== 'undefined' && window.innerWidth < 768) {
+                    setSidebarOpen(false);
+                  }
+                }}
                 className="p-1.5 text-gray-400 hover:text-gray-700 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-white/5 rounded-lg transition-all cursor-pointer flex-shrink-0"
                 title="Settings"
               >
@@ -878,7 +915,7 @@ const GenesisApp = () => {
               {/* New chat */}
               <button 
                 onClick={startNewChat}
-                className="w-9 h-9 rounded-lg flex items-center justify-center text-[#3a6aaa] hover:text-[#0a1628] hover:bg-[#1a6adf]/14 dark:text-gray-400 dark:hover:text-white dark:hover:bg-white/10 transition-all cursor-pointer"
+                className={`w-9 h-9 rounded-lg flex items-center justify-center transition-all cursor-pointer relative ${currentView === 'home' ? 'bg-[#1a6adf]/18 text-[#0a1628] border border-[#1a6adf]/30 dark:bg-[#60aaff]/15 dark:text-[#60aaff] dark:border-[#60aaff]/20' : 'text-[#3a6aaa] hover:text-[#0a1628] hover:bg-[#1a6adf]/14 dark:text-gray-400 dark:hover:text-white dark:hover:bg-white/10'}`}
                 title="New chat"
               >
                 <SquarePen size={18} />
@@ -887,16 +924,10 @@ const GenesisApp = () => {
               {/* Chat History Icon */}
               <button 
                 onClick={() => {
-                  setSidebarOpen(true);
-                  if (activeChatId) {
-                    setCurrentView('chat');
-                  } else if (sortedChats.length > 0) {
-                    selectChat(sortedChats[0].id);
-                  } else {
-                    setCurrentView('home');
-                  }
+                  setCurrentView('chats');
+                  setActiveChatId(null);
                 }}
-                className={`w-9 h-9 rounded-lg flex items-center justify-center transition-all cursor-pointer relative ${currentView === 'chat' || currentView === 'home' ? 'bg-[#1a6adf]/18 text-[#0a1628] border border-[#1a6adf]/30 dark:bg-[#60aaff]/15 dark:text-[#60aaff] dark:border-[#60aaff]/20' : 'text-[#3a6aaa] hover:text-[#0a1628] hover:bg-[#1a6adf]/14 dark:text-gray-400 dark:hover:text-white dark:hover:bg-white/10'}`}
+                className={`w-9 h-9 rounded-lg flex items-center justify-center transition-all cursor-pointer relative ${currentView === 'chats' || currentView === 'chat' ? 'bg-[#1a6adf]/18 text-[#0a1628] border border-[#1a6adf]/30 dark:bg-[#60aaff]/15 dark:text-[#60aaff] dark:border-[#60aaff]/20' : 'text-[#3a6aaa] hover:text-[#0a1628] hover:bg-[#1a6adf]/14 dark:text-gray-400 dark:hover:text-white dark:hover:bg-white/10'}`}
                 title="Chats"
               >
                 <MessageSquare size={18} />
@@ -908,7 +939,6 @@ const GenesisApp = () => {
               {/* Projects Icon */}
               <button 
                 onClick={() => {
-                  setSidebarOpen(true);
                   setCurrentView('projects');
                   setActiveProjectId(null);
                 }}
@@ -1021,115 +1051,171 @@ const GenesisApp = () => {
                     </span>
                   )
                 )}
-                <div className="flex items-center gap-1.5 plan-badge-custom rounded-full px-3.5 py-1 text-xs font-medium select-none">
-                  <span>Free Plan</span>
-                  <span className="opacity-60">·</span>
-                  <button 
+                <div className="flex items-center gap-1.5 select-none">
+                  {/* Full plan badge on desktop/tablets */}
+                  <div className="hidden sm:flex items-center gap-1.5 plan-badge-custom rounded-full px-3.5 py-1 text-xs font-medium">
+                    <span>Free Plan</span>
+                    <span className="opacity-60">·</span>
+                    <button 
+                      onClick={() => setIsSettingsOpen(true)}
+                      className="text-[#1a5acc] dark:text-[#b8d4ff] hover:text-[#0a1628] dark:hover:text-white hover:underline transition-all font-semibold cursor-pointer"
+                    >
+                      Upgrade
+                    </button>
+                  </div>
+
+                  {/* Icon button only on mobile screens */}
+                  <button
                     onClick={() => setIsSettingsOpen(true)}
-                    className="text-[#1a5acc] dark:text-[#b8d4ff] hover:text-[#0a1628] dark:hover:text-white hover:underline transition-all font-semibold cursor-pointer"
+                    className="flex sm:hidden w-8 h-8 rounded-full items-center justify-center bg-gradient-to-r from-[#1a6adf] to-[#508cf0] dark:from-[#60aaff]/15 dark:to-[#60aaff]/30 text-white dark:text-[#60aaff] border border-[#1a6adf]/30 dark:border-[#60aaff]/30 shadow-sm hover:opacity-90 active:scale-95 transition-all cursor-pointer"
+                    title="Upgrade Plan"
                   >
-                    Upgrade
+                    <Sparkles size={14} className="animate-pulse" fill="currentColor" />
                   </button>
                 </div>
               </div>
             </div>
             {currentView === 'home' ? (
-              <div className="flex-1 flex flex-col items-center justify-center p-8 gap-6 max-w-3xl mx-auto w-full">
-                <div className="flex items-center gap-3.5 animate-fade-in mb-2">
-                  <div className="w-[38px] h-[38px] flex-shrink-0">
-                    <svg className="w-full h-full" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
-                      <defs>
-                        <linearGradient id="genesisGradHome" x1="0%" y1="0%" x2="100%" y2="100%">
-                          <stop offset="0%" stopColor="#3b82f6" />
-                          <stop offset="50%" stopColor="#60aaff" />
-                          <stop offset="100%" stopColor="#8b5cf6" />
-                        </linearGradient>
-                      </defs>
-                      <path 
-                        d="M26 16C26 21.5228 21.5228 26 16 26C10.4772 26 6 21.5228 6 16C6 10.4772 10.4772 6 16 6C19.3431 6 22.2868 7.6393 24.1002 10.1584" 
-                        stroke="url(#genesisGradHome)" 
-                        strokeWidth="2.5" 
-                        strokeLinecap="round" 
-                      />
-                      <path 
-                        d="M16 16H25" 
-                        stroke="url(#genesisGradHome)" 
-                        strokeWidth="2.5" 
-                        strokeLinecap="round" 
-                      />
-                      <path 
-                        d="M16 11L17.5 14.5L21 16L17.5 17.5L16 21L14.5 17.5L11 16L14.5 14.5L16 11Z" 
-                        fill="url(#genesisGradHome)" 
-                      />
-                    </svg>
+              <div className="flex-1 flex flex-col items-center justify-between md:justify-center p-4 md:p-8 md:gap-6 max-w-3xl mx-auto w-full h-full">
+                {/* Greeting Section centered vertically in remaining space */}
+                <div className="flex-1 md:flex-initial flex flex-col items-center justify-center text-center">
+                  <div className="flex flex-col md:flex-row items-center gap-3.5 animate-fade-in mb-2 text-center md:text-left">
+                    <div className="w-[38px] h-[38px] flex-shrink-0 mb-2 md:mb-0">
+                      <svg className="w-full h-full mx-auto md:mx-0" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <defs>
+                          <linearGradient id="genesisGradHome" x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" stopColor="#3b82f6" />
+                            <stop offset="50%" stopColor="#60aaff" />
+                            <stop offset="100%" stopColor="#8b5cf6" />
+                          </linearGradient>
+                        </defs>
+                        <path 
+                          d="M26 16C26 21.5228 21.5228 26 16 26C10.4772 26 6 21.5228 6 16C6 10.4772 10.4772 6 16 6C19.3431 6 22.2868 7.6393 24.1002 10.1584" 
+                          stroke="url(#genesisGradHome)" 
+                          strokeWidth="2.5" 
+                          strokeLinecap="round" 
+                        />
+                        <path 
+                          d="M16 16H25" 
+                          stroke="url(#genesisGradHome)" 
+                          strokeWidth="2.5" 
+                          strokeLinecap="round" 
+                        />
+                        <path 
+                          d="M16 11L17.5 14.5L21 16L17.5 17.5L16 21L14.5 17.5L11 16L14.5 14.5L16 11Z" 
+                          fill="url(#genesisGradHome)" 
+                        />
+                      </svg>
+                    </div>
+                    <h1 className="font-serif text-3xl md:text-[40px] font-normal tracking-tight text-gray-900 dark:text-white leading-tight">
+                      {greeting}, Creator
+                    </h1>
                   </div>
-                  <h1 className="font-serif text-[40px] font-normal tracking-tight text-gray-900 dark:text-white leading-tight">
-                    {greeting}, Creator
-                  </h1>
+                  
+                  <p className="hidden md:block text-gray-500 dark:text-[#b8d4ff]/80 text-center max-w-md text-sm leading-relaxed mb-2">
+                    Create stunning visual content with AI. Describe what you want, and watch it come to life in real-time.
+                  </p>
                 </div>
-                
-                <p className="hidden md:block text-gray-500 dark:text-[#b8d4ff]/80 text-center max-w-md text-sm leading-relaxed mb-2">
-                  Create stunning visual content with AI. Describe what you want, and watch it come to life in real-time.
-                </p>
 
-                {/* Rich Input Card */}
-                <div className="w-full max-w-[660px] animate-slide-up mb-4">
-                  <div className="glass-panel rounded-2xl p-4 flex flex-col focus-within:border-[#1a6adf]/45 focus-within:shadow-[0_0_0_3px_rgba(26,106,223,0.10)] dark:focus-within:border-white/20 dark:focus-within:shadow-none transition-all duration-200 shadow-sm hover:shadow-md dark:shadow-black/20">
-                    <textarea
-                      value={inputMessage}
-                      onChange={(e) => setInputMessage(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' && !e.shiftKey) {
-                          e.preventDefault();
-                          handleSendMessage();
-                        }
-                      }}
-                      placeholder="How can I help you today?"
-                      className="w-full bg-transparent border-0 outline-none resize-none min-h-[36px] max-h-[150px] text-[15px] leading-relaxed text-[#0a1628] dark:text-white placeholder-[#5580bb] dark:placeholder-gray-500"
-                      rows={1}
-                    />
-                    <div className="flex items-center justify-between mt-3 pt-2 border-t border-[#1e468c]/12 dark:border-white/5">
-                      <div className="flex items-center gap-1.5">
-                        <button 
-                          className="w-8 h-8 rounded-lg flex items-center justify-center text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
-                          title="Attach Template"
-                        >
-                          <Plus size={16} />
-                        </button>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <button className="flex items-center gap-1 bg-transparent hover:bg-[#1a6adf]/10 dark:hover:bg-white/10 rounded-lg py-1 px-2.5 text-xs text-gray-500 dark:text-gray-400 hover:text-[#0a1628] dark:hover:text-white transition-colors cursor-pointer font-medium">
-                          <span>Gemini 3 Flash</span>
-                          <ChevronDown size={12} className="stroke-[2]" />
-                        </button>
-                        <span className="w-[1px] h-4 bg-[#1e468c]/12 dark:bg-white/10 mx-1" />
-                        <button
-                          onClick={() => handleSendMessage()}
-                          className="p-1.5 bg-[#1a6adf] hover:bg-[#1a6adf]/90 dark:bg-white text-white dark:text-black dark:hover:bg-gray-100 rounded-lg shadow-sm transition-colors cursor-pointer"
-                        >
-                          <Send size={15} />
-                        </button>
+                {/* Input and Suggestions Wrapper Container at the bottom */}
+                <div className="w-full max-w-[660px] flex flex-col items-center gap-2.5 animate-slide-up mt-auto md:mt-0">
+                  {/* Mobile Quick Templates Dropup (Above input card, Mobile only) */}
+                  <div className="w-full md:hidden relative">
+                    <button
+                      onClick={() => setIsMobileTemplatesOpen(!isMobileTemplatesOpen)}
+                      className="w-full flex items-center justify-between px-4 py-2.5 bg-[#1a6adf]/10 dark:bg-white/5 border border-[#1a6adf]/30 dark:border-white/10 rounded-xl text-xs font-semibold text-[#1a6adf] dark:text-[#b8d4ff] hover:bg-[#1a6adf]/15 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                    >
+                      <span>Getting started with a template</span>
+                      <ChevronDown size={14} className={`transform transition-transform duration-200 ${isMobileTemplatesOpen ? 'rotate-180' : ''}`} />
+                    </button>
+
+                    {isMobileTemplatesOpen && (
+                      <>
+                        <div 
+                          className="fixed inset-0 z-20" 
+                          onClick={() => setIsMobileTemplatesOpen(false)}
+                        />
+                        <div className="absolute bottom-full left-0 right-0 mb-2 z-30 bg-white/95 dark:bg-[#0f0a1e]/95 backdrop-blur-md border border-slate-200 dark:border-white/10 rounded-xl max-h-60 overflow-y-auto shadow-xl p-2 animate-fade-in">
+                          {creationTools.map((tool, index) => {
+                            const Icon = tool.icon;
+                            return (
+                              <button
+                                key={index}
+                                onClick={() => {
+                                  handleSendMessage(tool.prompt);
+                                  setIsMobileTemplatesOpen(false);
+                                }}
+                                className="w-full flex items-center gap-3 px-3 py-2.5 text-left text-xs font-medium text-gray-700 dark:text-gray-300 hover:bg-[#1a6adf]/10 dark:hover:bg-white/5 rounded-lg transition-colors cursor-pointer"
+                              >
+                                <Icon size={14} className="text-[#1a6adf] dark:text-[#60aaff] flex-shrink-0" />
+                                <span>{tool.name}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </>
+                    )}
+                  </div>
+
+                  {/* Rich Input Card */}
+                  <div className="w-full">
+                    <div className="glass-panel rounded-2xl p-4 flex flex-col focus-within:border-[#1a6adf]/45 focus-within:shadow-[0_0_0_3px_rgba(26,106,223,0.10)] dark:focus-within:border-white/20 dark:focus-within:shadow-none transition-all duration-200 shadow-sm hover:shadow-md dark:shadow-black/20">
+                      <textarea
+                        value={inputMessage}
+                        onChange={(e) => setInputMessage(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && !e.shiftKey) {
+                            e.preventDefault();
+                            handleSendMessage();
+                          }
+                        }}
+                        placeholder="How can I help you today?"
+                        className="w-full bg-transparent border-0 outline-none resize-none min-h-[36px] max-h-[150px] text-[15px] leading-relaxed text-[#0a1628] dark:text-white placeholder-[#5580bb] dark:placeholder-gray-500"
+                        rows={1}
+                      />
+                      <div className="flex items-center justify-between mt-3 pt-2 border-t border-[#1e468c]/12 dark:border-white/5">
+                        <div className="flex items-center gap-1.5">
+                          <button 
+                            className="w-8 h-8 rounded-lg flex items-center justify-center text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                            title="Attach Template"
+                          >
+                            <Plus size={16} />
+                          </button>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <button className="flex items-center gap-1 bg-transparent hover:bg-[#1a6adf]/10 dark:hover:bg-white/10 rounded-lg py-1 px-2.5 text-xs text-gray-500 dark:text-gray-400 hover:text-[#0a1628] dark:hover:text-white transition-colors cursor-pointer font-medium">
+                            <span>Gemini 3 Flash</span>
+                            <ChevronDown size={12} className="stroke-[2]" />
+                          </button>
+                          <span className="w-[1px] h-4 bg-[#1e468c]/12 dark:bg-white/10 mx-1" />
+                          <button
+                            onClick={() => handleSendMessage()}
+                            className="p-1.5 bg-[#1a6adf] hover:bg-[#1a6adf]/90 dark:bg-white text-white dark:text-black dark:hover:bg-gray-100 rounded-lg shadow-sm transition-colors cursor-pointer"
+                          >
+                            <Send size={15} />
+                          </button>
+                        </div>
                       </div>
                     </div>
                   </div>
-                </div>
 
-                {/* Templates Pills Layout */}
-                <div className="w-full flex justify-center mt-1">
-                  <div className="flex gap-2 flex-wrap justify-center max-w-2xl px-4">
-                    {creationTools.map((tool, index) => {
-                      const Icon = tool.icon;
-                      return (
-                        <button
-                          key={index}
-                          onClick={() => handleSendMessage(tool.prompt)}
-                          className="flex items-center gap-1.5 suggestion-pill rounded-full px-3 py-1 text-xs font-medium transition-all duration-150 active:scale-95 shadow-sm hover:-translate-y-0.5 cursor-pointer"
-                        >
-                          <Icon size={13} className="stroke-[1.8] flex-shrink-0" />
-                          <span>{tool.name}</span>
-                        </button>
-                      );
-                    })}
+                  {/* Templates Pills Layout (Desktop) */}
+                  <div className="hidden md:flex w-full justify-center">
+                    <div className="flex gap-1.5 flex-wrap justify-center w-full px-1">
+                      {creationTools.map((tool, index) => {
+                        const Icon = tool.icon;
+                        return (
+                          <button
+                            key={index}
+                            onClick={() => handleSendMessage(tool.prompt)}
+                            className="flex items-center gap-1.5 suggestion-pill rounded-full px-3 py-1 text-xs font-medium transition-all duration-150 active:scale-95 shadow-sm hover:-translate-y-0.5 cursor-pointer"
+                          >
+                            <Icon size={13} className="stroke-[1.8] flex-shrink-0" />
+                            <span>{tool.name}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
               </div>
@@ -1315,17 +1401,156 @@ const GenesisApp = () => {
                   )}
                 </div>
               </div>
+            ) : currentView === 'chats' ? (
+              /* Chats Dashboard View */
+              <div className="flex-1 overflow-y-auto p-8 animate-fade-in bg-transparent">
+                <div className="max-w-4xl mx-auto">
+                  {/* Dashboard Header */}
+                  <div className="flex items-center justify-between mb-8">
+                    <div>
+                      <h1 className="text-3xl font-bold flex items-center gap-3 text-gray-900 dark:text-white">
+                        <MessageSquare size={28} className="text-[#1a6adf] dark:text-[#60aaff]" />
+                        Chats
+                      </h1>
+                      <p className="text-gray-600 dark:text-gray-400 mt-1">Manage and search your visual chat history</p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      {isMultiSelectChats && selectedChatIds.length > 0 && (
+                        <button
+                          onClick={() => {
+                            if (confirm(`Are you sure you want to delete the ${selectedChatIds.length} selected chat(s)?`)) {
+                              selectedChatIds.forEach(id => chatStore.deleteChat(id));
+                              setSelectedChatIds([]);
+                              setIsMultiSelectChats(false);
+                            }
+                          }}
+                          className="px-4 py-2 bg-red-500 hover:bg-red-600 text-white rounded-xl text-sm font-medium transition-colors cursor-pointer"
+                        >
+                          Delete Selected
+                        </button>
+                      )}
+                      
+                      <button
+                        onClick={() => {
+                          setIsMultiSelectChats(!isMultiSelectChats);
+                          setSelectedChatIds([]);
+                        }}
+                        className={`px-4 py-2 rounded-xl text-sm font-medium border transition-colors cursor-pointer ${
+                          isMultiSelectChats
+                            ? 'bg-[#1a6adf]/10 dark:bg-[#60aaff]/10 border-[#1a6adf] dark:border-[#60aaff] text-[#1a6adf] dark:text-[#60aaff]'
+                            : 'bg-transparent border-slate-200 dark:border-white/10 hover:bg-gray-100 dark:hover:bg-white/5 text-gray-700 dark:text-gray-300'
+                        }`}
+                      >
+                        {isMultiSelectChats ? 'Cancel' : 'Select chats'}
+                      </button>
+
+                      <button
+                        onClick={startNewChat}
+                        className="px-4 py-2 bg-[#1a6adf] dark:bg-white text-white dark:text-black rounded-xl hover:bg-[#1a6adf]/90 dark:hover:bg-gray-100 transition-colors flex items-center gap-2 cursor-pointer text-sm font-medium shadow-sm"
+                      >
+                        <Plus size={18} /> New chat
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Search input */}
+                  <div className="relative mb-6">
+                    <Search size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 dark:text-gray-500" />
+                    <input
+                      type="text"
+                      placeholder="Search chats..."
+                      value={chatSearchQuery}
+                      onChange={(e) => setChatSearchQuery(e.target.value)}
+                      className="w-full bg-[#1e293b]/5 dark:bg-white/5 border border-slate-200 dark:border-white/10 rounded-xl py-3 pl-12 pr-4 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a6adf]/20 dark:focus:ring-white/20 text-[#0a1628] dark:text-white"
+                    />
+                    {chatSearchQuery && (
+                      <button
+                        onClick={() => setChatSearchQuery('')}
+                        className="absolute right-4 top-1/2 -translate-y-1/2 text-xs text-gray-400 hover:text-gray-600 dark:hover:text-white"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Chats list */}
+                  {sortedChats.length === 0 ? (
+                    <div className="flex flex-col items-center justify-center py-20 text-center">
+                      <MessageSquare size={48} className="text-gray-300 dark:text-gray-600 mb-4" />
+                      <h2 className="text-xl font-semibold text-gray-400 mb-2">No chats yet</h2>
+                      <p className="text-gray-400 max-w-sm">Start a conversation with Genesis and it will appear here</p>
+                      <button onClick={startNewChat} className="mt-6 px-6 py-3 bg-[#1a6adf] dark:bg-white text-white dark:text-black rounded-xl hover:opacity-90 transition-opacity font-medium shadow-sm">
+                        Create first chat
+                      </button>
+                    </div>
+                  ) : (() => {
+                    const filtered = sortedChats.filter(c => 
+                      c.title.toLowerCase().includes(chatSearchQuery.toLowerCase())
+                    );
+
+                    if (filtered.length === 0) {
+                      return (
+                        <div className="text-center py-10 text-gray-400">
+                          No chats match "{chatSearchQuery}"
+                        </div>
+                      );
+                    }
+
+                    return (
+                      <div className="flex flex-col">
+                        {filtered.map(chat => {
+                          const isSelected = selectedChatIds.includes(chat.id);
+                          return (
+                            <div
+                              key={chat.id}
+                              onClick={() => {
+                                if (isMultiSelectChats) {
+                                  if (isSelected) {
+                                    setSelectedChatIds(selectedChatIds.filter(id => id !== chat.id));
+                                  } else {
+                                    setSelectedChatIds([...selectedChatIds, chat.id]);
+                                  }
+                                } else {
+                                  selectChat(chat.id);
+                                }
+                              }}
+                              className="w-full flex items-center justify-between py-4 border-b border-gray-100 dark:border-white/5 hover:bg-gray-50/50 dark:hover:bg-white/5 px-2 rounded-xl transition-all cursor-pointer group"
+                            >
+                              <div className="flex items-center gap-3">
+                                {isMultiSelectChats && (
+                                  <input
+                                    type="checkbox"
+                                    checked={isSelected}
+                                    onChange={() => {}}
+                                    className="w-4 h-4 rounded border-gray-300 text-[#1a6adf] focus:ring-[#1a6adf] dark:border-white/10 dark:bg-white/5 cursor-pointer"
+                                  />
+                                )}
+                                <span className="font-normal text-gray-800 dark:text-gray-200 group-hover:text-black dark:group-hover:text-white text-base">
+                                  {chat.title}
+                                </span>
+                              </div>
+                              <span className="text-sm text-gray-400 dark:text-gray-500 shrink-0">
+                                {getRelativeTimeString(chat.updatedAt)}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    );
+                  })()}
+                </div>
+              </div>
             ) : currentView === 'gallery' ? (
               /* Gallery View */
               <div className="flex-1 overflow-y-auto p-8">
                 <div className="max-w-5xl mx-auto">
                   <div className="flex items-center justify-between mb-8">
                     <div>
-                      <h1 className="text-3xl font-bold flex items-center gap-3">
-                        <Images size={28} />
+                      <h1 className="text-3xl font-bold flex items-center gap-3 text-gray-900 dark:text-white">
+                        <Images size={28} className="text-[#1a6adf] dark:text-[#60aaff]" />
                         Gallery
                       </h1>
-                      <p className="text-gray-500 mt-1">{artifacts.length} creation{artifacts.length !== 1 ? 's' : ''} saved</p>
+                      <p className="text-gray-600 dark:text-gray-400 mt-1">{artifacts.length} creation{artifacts.length !== 1 ? 's' : ''} saved</p>
                     </div>
                   </div>
 
