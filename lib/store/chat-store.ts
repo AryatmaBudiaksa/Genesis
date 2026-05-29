@@ -21,6 +21,7 @@ interface ChatStore {
   
   addMessage: (chatId: string, message: Omit<Message, 'id' | 'timestamp'>) => void;
   updateMessage: (chatId: string, messageId: string, content: string) => void;
+  switchMessageVersion: (chatId: string, messageId: string, versionIdx: number) => void;
   deleteMessage: (chatId: string, messageId: string) => void;
   regenerateMessage: (chatId: string, messageId: string) => void;
   updateChatSummary: (chatId: string) => void;
@@ -124,6 +125,8 @@ export const useChatStore = create<ChatStore>()(
               ...msg,
               id: msg.id || generateId(),
               timestamp: msg.timestamp instanceof Date ? msg.timestamp : new Date(msg.timestamp),
+              versions: msg.versions || [msg.content],
+              activeVersionIdx: msg.activeVersionIdx !== undefined ? msg.activeVersionIdx : 0,
             })),
           }));
 
@@ -141,6 +144,8 @@ export const useChatStore = create<ChatStore>()(
           ...message,
           id: generateId(),
           timestamp: new Date(),
+          versions: message.versions || [message.content],
+          activeVersionIdx: message.activeVersionIdx !== undefined ? message.activeVersionIdx : 0,
         };
 
         set((state: ChatStore) => ({
@@ -191,9 +196,45 @@ export const useChatStore = create<ChatStore>()(
             chat.id === chatId
               ? {
                   ...chat,
-                  messages: chat.messages.map((msg: Message) =>
-                    msg.id === messageId ? { ...msg, content, isEdited: true } : msg
-                  ),
+                  messages: chat.messages.map((msg: Message) => {
+                    if (msg.id === messageId) {
+                      const versions = msg.versions && msg.versions.length > 0 ? msg.versions : [msg.content];
+                      // Only add a new version if the content has actually changed
+                      const hasChanged = versions[versions.length - 1] !== content;
+                      const newVersions = hasChanged ? [...versions, content] : versions;
+                      return {
+                        ...msg,
+                        content,
+                        isEdited: true,
+                        versions: newVersions,
+                        activeVersionIdx: newVersions.length - 1,
+                      };
+                    }
+                    return msg;
+                  }),
+                  updatedAt: new Date(),
+                }
+              : chat
+          ),
+        }));
+      },
+
+      switchMessageVersion: (chatId: string, messageId: string, versionIdx: number) => {
+        set((state: ChatStore) => ({
+          chats: state.chats.map((chat: Chat) =>
+            chat.id === chatId
+              ? {
+                  ...chat,
+                  messages: chat.messages.map((msg: Message) => {
+                    if (msg.id === messageId && msg.versions && versionIdx >= 0 && versionIdx < msg.versions.length) {
+                      return {
+                        ...msg,
+                        content: msg.versions[versionIdx],
+                        activeVersionIdx: versionIdx,
+                      };
+                    }
+                    return msg;
+                  }),
                   updatedAt: new Date(),
                 }
               : chat
@@ -331,6 +372,8 @@ export const useChatStore = create<ChatStore>()(
           messages: (chat.messages || []).map((msg: any) => ({
             ...msg,
             timestamp: new Date(msg.timestamp),
+            versions: msg.versions || [msg.content],
+            activeVersionIdx: msg.activeVersionIdx !== undefined ? msg.activeVersionIdx : 0,
           })),
         }));
 

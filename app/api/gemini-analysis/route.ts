@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { API_CONFIG, IMAGE_ANALYSIS_MODELS } from '@/config/constants';
+import { API_CONFIG, IMAGE_ANALYSIS_MODELS, getGeminiApiKeys } from '@/config/constants';
 
 export async function POST(request: NextRequest) {
   try {
@@ -288,21 +288,61 @@ Analisis gambar dengan cermat dan berikan jawaban yang komprehensif.` :
         },
       };
 
-      const geminiResponse = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${selectedModel.modelId}:generateContent?key=${API_CONFIG.GEMINI_API_KEY}`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify(requestBody),
-        }
-      );
+      const apiKeys = getGeminiApiKeys();
+      if (apiKeys.length === 0) {
+        throw new Error('Gemini API key not configured');
+      }
 
-      if (!geminiResponse.ok) {
-        const errorText = await geminiResponse.text();
-        console.error('Gemini API Error Response:', errorText);
-        throw new Error(`Gemini API error (${geminiResponse.status}): ${errorText}`);
+      let geminiResponse: any = null;
+      let lastErrorText = '';
+      let lastStatus = 500;
+      let success = false;
+
+      for (let i = 0; i < apiKeys.length; i++) {
+        const currentKey = apiKeys[i];
+        console.log(`Attempting Gemini Vision request with key ${i + 1}/${apiKeys.length}...`);
+        try {
+          geminiResponse = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${selectedModel.modelId}:generateContent?key=${currentKey}`,
+            {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify(requestBody),
+            }
+          );
+
+          if (geminiResponse.ok) {
+            success = true;
+            break;
+          }
+
+          lastStatus = geminiResponse.status;
+          lastErrorText = await geminiResponse.text();
+          console.error(`Gemini Vision key ${i + 1} failed with status ${lastStatus}:`, lastErrorText);
+        } catch (fetchError: any) {
+          console.error(`Fetch error with key ${i + 1}:`, fetchError.message);
+          lastErrorText = fetchError.message;
+          lastStatus = 500;
+        }
+      }
+
+      if (!success || !geminiResponse) {
+        const isQuota = lastStatus === 429 ||
+                        lastErrorText.toLowerCase().includes('quota') ||
+                        lastErrorText.toLowerCase().includes('exhausted') ||
+                        lastErrorText.toLowerCase().includes('rate limit') ||
+                        lastErrorText.toLowerCase().includes('too many requests') ||
+                        lastErrorText.toLowerCase().includes('limit reached') ||
+                        lastErrorText.toLowerCase().includes('key expired') ||
+                        lastErrorText.toLowerCase().includes('invalid');
+
+        if (isQuota) {
+          throw new Error('Your daily usage limit has been reached. Please come back tomorrow.');
+        }
+
+        throw new Error(`Gemini API error (${lastStatus}): ${lastErrorText}`);
       }
 
       const data = await geminiResponse.json();
@@ -429,13 +469,23 @@ Analisis gambar dengan cermat dan berikan jawaban yang komprehensif.` :
     console.error('Error Stack:', error.stack);
     console.error('============================');
     
+    const errorMessage = error.message || '';
+    const isQuota = errorMessage.toLowerCase().includes('quota') ||
+                    errorMessage.toLowerCase().includes('exhausted') ||
+                    errorMessage.toLowerCase().includes('rate limit') ||
+                    errorMessage.toLowerCase().includes('too many requests') ||
+                    errorMessage.toLowerCase().includes('limit reached') ||
+                    errorMessage.toLowerCase().includes('429');
+
     return NextResponse.json(
       {
         success: false,
-        error: error.message || 'Failed to analyze image',
+        error: isQuota 
+          ? 'Your daily usage limit has been reached. Please come back tomorrow.' 
+          : (error.message || 'Failed to analyze image'),
         details: error.stack,
       },
-      { status: 500 }
+      { status: isQuota ? 429 : 500 }
     );
   }
 }

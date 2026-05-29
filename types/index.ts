@@ -1,20 +1,10 @@
 // Types for AI Models
-export type AIProvider = 'resita' | 'nekolabs';
+export type AIProvider = 'google';
 
 export type AIModel = 
-  // Resita API Models (only supported models)
-  | 'resita-aicoding'
-  | 'resita-claude'
-  | 'resita-chatgpt'
-  | 'resita-felo'
-  | 'resita-gemini'
-  | 'resita-gptlogic'
-  | 'resita-venice'
-  // NekoLabs API Models
-  | 'nekolabs-gpt4o'
-  | 'nekolabs-gpt41'
-  | 'nekolabs-gpt5mini'
-  | 'nekolabs-gpt5nano';
+  | 'gemini-3-flash'
+  | 'gemini-2.5-flash'
+  | 'gemini-2.5-flash-lite';
 
 export interface ModelConfig {
   id: string;
@@ -39,6 +29,8 @@ export interface Message {
   tokens?: number;
   isEdited?: boolean;
   parentId?: string; // For branching conversations
+  versions?: string[];
+  activeVersionIdx?: number;
 }
 
 export interface ImageAttachment {

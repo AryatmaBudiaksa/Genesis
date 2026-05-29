@@ -23,7 +23,7 @@ import { useSettingsStore } from '@/lib/store/settings-store';
 import { useToast } from '@/lib/store/toast-store';
 import { estimateTokenCount } from '@/lib/utils';
 import { ImageAttachment, AIModel } from '@/types';
-import { AI_MODELS } from '@/config/constants';
+import { AI_MODELS, API_CONFIG } from '@/config/constants';
 
 export default function ChatPage() {
   const params = useParams();
@@ -53,6 +53,7 @@ export default function ChatPage() {
     updateMessage,
     deleteMessage,
     updateModelConfig,
+    switchMessageVersion,
   } = useChatStore();
 
   const { preferences, setTheme } = useSettingsStore();
@@ -163,7 +164,7 @@ export default function ChatPage() {
           },
           body: JSON.stringify({
             messages: allMessages,
-            model: currentChat.modelConfig.model,
+            model: currentChat.modelConfig.model || 'gemini-3-flash',
             temperature: currentChat.modelConfig.temperature,
             maxTokens: currentChat.modelConfig.maxTokens,
           }),
@@ -279,28 +280,135 @@ export default function ChatPage() {
     }
   };
 
+  const handleSwitchVersion = (messageId: string, versionIdx: number) => {
+    if (chatId) {
+      switchMessageVersion(chatId, messageId, versionIdx);
+    }
+  };
+
   const handleRegenerateMessage = async (messageId: string, newModel?: AIModel) => {
     if (!chatId || !currentChat) return;
 
     const messageIndex = currentChat.messages.findIndex(m => m.id === messageId);
     if (messageIndex === -1) return;
 
-    const userMessageIndex = messageIndex - 1;
-    if (userMessageIndex < 0) return;
+    const message = currentChat.messages[messageIndex];
+    const isAssistant = message.role === 'assistant';
 
+    let userMessageIndex = messageIndex;
+    let assistantMessageId = '';
+
+    if (isAssistant) {
+      userMessageIndex = messageIndex - 1;
+      assistantMessageId = messageId;
+    } else {
+      const assistantMessageIndex = messageIndex + 1;
+      if (assistantMessageIndex < currentChat.messages.length && 
+          currentChat.messages[assistantMessageIndex].role === 'assistant') {
+        assistantMessageId = currentChat.messages[assistantMessageIndex].id;
+      }
+    }
+
+    if (userMessageIndex < 0) return;
     const userMessage = currentChat.messages[userMessageIndex];
-    
+
+    const chatModel = currentChat.modelConfig.model;
+    const modelToUse = newModel || chatModel || 'gemini-3-flash';
     if (newModel && newModel !== currentChat.modelConfig.model) {
       updateModelConfig(chatId, { model: newModel });
       success('Model changed', `Regenerating with ${newModel}`);
     } else {
       success('Regenerating...', 'Generating new response');
     }
-    
-    deleteMessage(chatId, messageId);
 
-    await new Promise(resolve => setTimeout(resolve, 100));
-    await handleSendMessage(userMessage.content, userMessage.images, true);
+    setIsGenerating(true);
+
+    try {
+      if (userMessage.images && userMessage.images.length > 0) {
+        // Image analysis regeneration
+        const imageUrl = userMessage.images[0].url;
+        const chatHistory = currentChat.messages.slice(0, userMessageIndex).map(msg => ({
+          role: msg.role,
+          content: msg.content,
+        }));
+
+        const response = await fetch('/api/image-analysis', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            imageUrl: imageUrl,
+            text: userMessage.content,
+            sessionId: chatId,
+            messages: chatHistory,
+          }),
+        });
+
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Failed to analyze image');
+
+        const aiResponse = `📸 **Image Analysis Result:**\n\n${data.description}\n\n---\n\n*Analysis completed in ${data.responseTime}*`;
+
+        if (assistantMessageId) {
+          updateMessage(chatId, assistantMessageId, aiResponse);
+        } else {
+          addMessage(chatId, {
+            role: 'assistant',
+            content: aiResponse,
+            tokens: estimateTokenCount(aiResponse),
+          });
+        }
+      } else {
+        // Text-only regeneration
+        const { buildContextForAPI } = await import('@/lib/chat-summarizer');
+        
+        // Build optimized context up to userMessageIndex
+        const contextMessages = buildContextForAPI(
+          currentChat.messages.slice(0, userMessageIndex),
+          currentChat.summary,
+          currentChat.lastSummarizedIndex
+        );
+
+        const allMessages = [
+          ...contextMessages,
+          {
+            role: 'user',
+            content: userMessage.content,
+          }
+        ];
+
+        const response = await fetch('/api/chat', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            messages: allMessages,
+            model: modelToUse,
+            temperature: currentChat.modelConfig.temperature,
+            maxTokens: currentChat.modelConfig.maxTokens,
+          }),
+        });
+
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Failed to get response');
+
+        if (assistantMessageId) {
+          updateMessage(chatId, assistantMessageId, data.message.content);
+        } else {
+          addMessage(chatId, {
+            role: 'assistant',
+            content: data.message.content,
+            tokens: data.message.tokens,
+          });
+        }
+      }
+    } catch (err: any) {
+      error('Error', err.message || 'Failed to get AI response');
+    } finally {
+      setIsGenerating(false);
+    }
   };
 
   if (!isMounted || !currentChat) {
@@ -388,6 +496,7 @@ export default function ChatPage() {
                   onEdit={handleEditMessage}
                   onDelete={handleDeleteMessage}
                   onRegenerate={handleRegenerateMessage}
+                  onSwitchVersion={handleSwitchVersion}
                   currentModel={currentChat.modelConfig.model}
                 />
               ))}

@@ -10,14 +10,13 @@ import { useSettingsStore } from '@/lib/store/settings-store';
 import { useChatStore } from '@/lib/store/chat-store';
 import { useToast } from '@/lib/store/toast-store';
 import { cn } from '@/lib/utils';
-import { AIProvider } from '@/types';
 
 interface SettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
 }
 
-type TabType = 'general' | 'api-keys' | 'appearance' | 'privacy';
+type TabType = 'general' | 'appearance' | 'privacy';
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose }) => {
   const [activeTab, setActiveTab] = React.useState<TabType>('general');
@@ -25,7 +24,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
   const [importModalOpen, setImportModalOpen] = React.useState(false);
   const [importData, setImportData] = React.useState<any>(null);
   const [showCustomThemeBuilder, setShowCustomThemeBuilder] = React.useState(false);
-  const { preferences, apiKeys, updatePreferences, setTheme, addAPIKey, removeAPIKey } = useSettingsStore();
+  const { preferences, apiKeys, updatePreferences, setTheme } = useSettingsStore();
   const { chats, importChats } = useChatStore();
   const { success, error } = useToast();
   
@@ -43,42 +42,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
     }
   }, [preferences.customTheme]);
 
-  const [apiKeyInputs, setApiKeyInputs] = React.useState<Record<AIProvider, string>>({
-    resita: '',
-    nekolabs: '',
-  });
-
-  React.useEffect(() => {
-    // Load existing API keys (masked)
-    apiKeys.forEach((key) => {
-      setApiKeyInputs((prev) => ({
-        ...prev,
-        [key.provider]: '••••••••••••••••',
-      }));
-    });
-  }, [apiKeys]);
-
   const tabs = [
     { id: 'general' as TabType, label: 'General', icon: Settings2 },
-    { id: 'api-keys' as TabType, label: 'API Keys', icon: Key },
     { id: 'appearance' as TabType, label: 'Appearance', icon: Palette },
     { id: 'privacy' as TabType, label: 'Data & Privacy', icon: Shield },
   ];
-
-  const handleSaveAPIKey = (provider: AIProvider) => {
-    const key = apiKeyInputs[provider];
-    if (key && !key.startsWith('••')) {
-      addAPIKey({ provider, key, isActive: true });
-      success('API Key Saved', `${provider} API key has been saved successfully`);
-      setApiKeyInputs((prev) => ({ ...prev, [provider]: '••••••••••••••••' }));
-    }
-  };
-
-  const handleRemoveAPIKey = (provider: AIProvider) => {
-    removeAPIKey(provider);
-    setApiKeyInputs((prev) => ({ ...prev, [provider]: '' }));
-    success('API Key Removed', `${provider} API key has been removed`);
-  };
 
   const handleThemeChange = (theme: 'light' | 'dark' | 'system' | 'custom') => {
     if (theme === 'custom') {
@@ -288,96 +256,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
             </div>
           )}
 
-          {/* API Keys Tab */}
-          {activeTab === 'api-keys' && (
-            <div className="space-y-6">
-              <div>
-                <h3 className="text-lg font-semibold mb-2">API Keys</h3>
-                <p className="text-sm text-muted-foreground mb-6">
-                  Configure your AI provider API keys. Keys are stored securely in your browser.
-                </p>
-
-                <div className="space-y-4">
-                  {/* Resita API Key */}
-                  <div className="border rounded-lg p-4 bg-primary/5 border-primary/20">
-                    <div className="flex items-center justify-between mb-3">
-                      <div>
-                        <div className="font-medium">Resita API</div>
-                        <div className="text-xs text-muted-foreground">7 free models (ChatGPT, Claude, Gemini, etc.)</div>
-                      </div>
-                      {apiKeys.find((k) => k.provider === 'resita') && (
-                        <span className="text-xs px-2 py-1 bg-green-500/10 text-green-500 rounded-full font-medium">
-                          Active
-                        </span>
-                      )}
-                    </div>
-                    
-                    <div className="flex gap-2">
-                      <Input
-                        type="password"
-                        value={apiKeyInputs.resita}
-                        onChange={(e) =>
-                          setApiKeyInputs((prev) => ({
-                            ...prev,
-                            resita: e.target.value,
-                          }))
-                        }
-                        placeholder="Enter Resita API key (optional)"
-                        className="flex-1"
-                      />
-                      <Button onClick={() => handleSaveAPIKey('resita')} size="sm">
-                        Save
-                      </Button>
-                      {apiKeys.find((k) => k.provider === 'resita') && (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => handleRemoveAPIKey('resita')}
-                        >
-                          Remove
-                        </Button>
-                      )}
-                    </div>
-                    <p className="text-xs text-muted-foreground mt-2">
-                      💡 Currently using default key: <code className="px-1 py-0.5 bg-muted rounded">key-veng</code>
-                    </p>
-                  </div>
-
-                  {/* NekoLabs API Key */}
-                  <div className="border rounded-lg p-4 bg-purple/5 border-purple/20">
-                    <div className="flex items-center justify-between mb-3">
-                      <div>
-                        <div className="font-medium">NekoLabs API</div>
-                        <div className="text-xs text-muted-foreground">4 text models + GPT-5 image analysis (no key needed)</div>
-                      </div>
-                      <span className="text-xs px-2 py-1 bg-green-500/10 text-green-500 rounded-full font-medium">
-                        Free
-                      </span>
-                    </div>
-                    
-                    <div className="flex gap-2">
-                      <Input
-                        type="password"
-                        value={apiKeyInputs.nekolabs}
-                        onChange={(e) =>
-                          setApiKeyInputs((prev) => ({
-                            ...prev,
-                            nekolabs: e.target.value,
-                          }))
-                        }
-                        placeholder="No API key required"
-                        className="flex-1"
-                        disabled
-                      />
-                    </div>
-                    <p className="text-xs text-muted-foreground mt-2">
-                      ✨ Models: GPT-4o, GPT-4.1, GPT-5 Mini, GPT-5 Nano
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
 
           {/* Appearance Tab */}
           {activeTab === 'appearance' && (

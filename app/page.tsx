@@ -1,12 +1,13 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import { MessageSquare, Package, Plus, Menu, X, Send, Image, Film, Layout, Code, Wand2, Play, RefreshCw, GitCompare, Trash2, Pencil, Check, Clock, BarChart3, Network, PieChart, Shapes, GitFork, Settings, User, ChevronDown, Sparkles, Maximize2, Minimize2, Copy, Download, MoreHorizontal, FileCode2, Eye, ThumbsUp, ThumbsDown, RotateCw, Bot, Images, PanelLeft, PanelRight, FolderOpen, SquarePen, Search } from 'lucide-react';
+import { MessageSquare, Package, Plus, Menu, X, Send, Image, Film, Layout, Code, Wand2, Play, RefreshCw, GitCompare, Trash2, Pencil, Check, Clock, BarChart3, Network, PieChart, Shapes, GitFork, Settings, User, ChevronDown, Sparkles, Maximize2, Minimize2, Copy, Download, MoreHorizontal, FileCode2, Eye, ThumbsUp, ThumbsDown, RotateCw, Bot, Images, PanelLeft, PanelRight, FolderOpen, SquarePen, Search, ChevronLeft, ChevronRight } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import ReactMarkdown from 'react-markdown';
 import { useChatStore } from '@/lib/store/chat-store';
-import { formatDate } from '@/lib/utils';
+import { formatDate, formatMessageTimestamp } from '@/lib/utils';
 import { SettingsModal } from '@/components/settings/SettingsModal';
+import { API_CONFIG } from '@/config/constants';
 
 const P5Canvas = dynamic(() => import('@/components/p5/P5Canvas'), { ssr: false });
 const D3Canvas = dynamic(() => import('@/components/d3/D3Canvas'), { ssr: false });
@@ -122,6 +123,10 @@ const GenesisApp = () => {
   const [isCreateProjectOpen, setIsCreateProjectOpen] = useState(false);
   const [newProjectName, setNewProjectName] = useState('');
   const [newProjectDesc, setNewProjectDesc] = useState('');
+  const [isMobile, setIsMobile] = useState(false);
+  const [showMobileChatInput, setShowMobileChatInput] = useState(false);
+  const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
+  const [editingMessageText, setEditingMessageText] = useState<string>('');
 
   // Helper to extract all versions from current messages
   const getVersionsFromMessages = (msgs: { type: string; content: string }[]) => {
@@ -183,6 +188,23 @@ const GenesisApp = () => {
     else if (hrs < 17) setGreeting('Good afternoon');
     else setGreeting('Good evening');
   }, []);
+
+  // Detect mobile viewport size
+  useEffect(() => {
+    const handleResize = () => {
+      setIsMobile(window.innerWidth < 640);
+    };
+    handleResize();
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
+  // Auto-fullscreen on mobile when preview is opened
+  useEffect(() => {
+    if (showArtifact && isMobile) {
+      setIsArtifactFullscreen(true);
+    }
+  }, [showArtifact, isMobile]);
 
   // Hydration guard + seed dummy data on first load
   useEffect(() => {
@@ -334,6 +356,7 @@ const GenesisApp = () => {
       if (activeProjectId) {
         chatStore.moveToProject(chatId, activeProjectId);
       }
+      chatStore.updateModelConfig(chatId, { model: 'gemini-3-flash' });
       setActiveChatId(chatId);
     }
 
@@ -389,7 +412,8 @@ const GenesisApp = () => {
       }
     } catch {
       const errMsg = 'Failed to connect to AI service. Please try again.';
-      setMessages(prev => [...prev, { type: 'ai', content: errMsg }]);
+      chatStore.addMessage(chatId, { role: 'assistant', content: errMsg, tokens: 10 });
+      syncMessagesFromStore(chatId);
     } finally {
       setIsLoading(false);
     }
@@ -422,6 +446,217 @@ const GenesisApp = () => {
 
   const handleCopyText = (text: string) => {
     navigator.clipboard.writeText(text);
+  };
+
+  const syncMessagesFromStore = (chatId: string) => {
+    const chat = chatStore.chats.find(c => c.id === chatId);
+    if (!chat) return;
+    setMessages(chat.messages.map(msg => ({
+      type: msg.role === 'user' ? 'user' : 'ai',
+      content: msg.content,
+    })));
+  };
+
+  const handleSwitchHomeVersion = (messageId: string, versionIdx: number) => {
+    if (activeChatId) {
+      chatStore.switchMessageVersion(activeChatId, messageId, versionIdx);
+      syncMessagesFromStore(activeChatId);
+    }
+  };
+
+  const handleSaveHomeEdit = async (messageId: string, index: number) => {
+    if (!activeChatId || !editingMessageText.trim()) return;
+    
+    // Update message in store
+    chatStore.updateMessage(activeChatId, messageId, editingMessageText);
+    
+    // Remove next assistant message if it exists
+    const chat = chatStore.chats.find(c => c.id === activeChatId);
+    if (chat) {
+      const nextIndex = index + 1;
+      if (nextIndex < chat.messages.length && chat.messages[nextIndex].role === 'assistant') {
+        chatStore.deleteMessage(activeChatId, chat.messages[nextIndex].id);
+      }
+    }
+    
+    setEditingMessageId(null);
+    
+    // Sync local messages state
+    syncMessagesFromStore(activeChatId);
+
+    // Trigger regeneration
+    setIsLoading(true);
+    try {
+      const updatedChat = chatStore.chats.find(c => c.id === activeChatId);
+      if (!updatedChat) return;
+      const history = updatedChat.messages.slice(0, index + 1).map(msg => ({
+        role: msg.role === 'user' ? 'user' : 'assistant',
+        content: msg.content,
+      }));
+
+      const response = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          messages: history,
+          model: updatedChat.modelConfig.model || 'gemini-3-flash',
+          currentCode: editableCode || '',
+        }),
+      });
+
+      const data = await response.json();
+      if (data.error) {
+        const errContent = `Error: ${data.error}`;
+        chatStore.addMessage(activeChatId, {
+          role: 'assistant',
+          content: errContent,
+          tokens: 10,
+        });
+        syncMessagesFromStore(activeChatId);
+      } else {
+        const aiContent = data.message?.content || 'No response received';
+        chatStore.addMessage(activeChatId, {
+          role: 'assistant',
+          content: aiContent,
+          tokens: Math.ceil(aiContent.length / 4),
+        });
+        
+        syncMessagesFromStore(activeChatId);
+
+        // Update visualizer artifact if code was generated
+        const extracted = extractCode(aiContent);
+        if (extracted) {
+          if (p5Code) setPreviousCode(p5Code);
+          setP5Code(extracted.code);
+          setEditableCode(extracted.code);
+          setActiveRenderer(extracted.renderer);
+          setActiveTab('preview');
+          setShowArtifact(true);
+          addArtifact(activeChatId, updatedChat.title || 'Untitled', extracted.code, extracted.renderer);
+        }
+      }
+    } catch (err) {
+      const errMsg = 'Failed to connect to AI service. Please try again.';
+      chatStore.addMessage(activeChatId, {
+        role: 'assistant',
+        content: errMsg,
+        tokens: 10,
+      });
+      syncMessagesFromStore(activeChatId);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleRegenerateMessage = async (messageId: string, newModel?: string) => {
+    if (!activeChatId) return;
+    const chat = chatStore.chats.find(c => c.id === activeChatId);
+    if (!chat) return;
+
+    const messageIndex = chat.messages.findIndex(m => m.id === messageId);
+    if (messageIndex === -1) return;
+
+    const message = chat.messages[messageIndex];
+    const isAssistant = message.role === 'assistant';
+
+    let userMessageIndex = messageIndex;
+    let assistantMessageId = '';
+
+    if (isAssistant) {
+      userMessageIndex = messageIndex - 1;
+      assistantMessageId = messageId;
+    } else {
+      const assistantMessageIndex = messageIndex + 1;
+      if (assistantMessageIndex < chat.messages.length && 
+          chat.messages[assistantMessageIndex].role === 'assistant') {
+        assistantMessageId = chat.messages[assistantMessageIndex].id;
+      }
+    }
+
+    if (userMessageIndex < 0) return;
+    const userMessage = chat.messages[userMessageIndex];
+
+    setIsLoading(true);
+    
+    // Build context up to userMessageIndex
+    const history = chat.messages.slice(0, userMessageIndex + 1).map(msg => ({
+      role: msg.role === 'user' ? 'user' : 'assistant',
+      content: msg.content,
+    }));
+
+    const chatModel = chat.modelConfig.model;
+    const modelToUse = newModel || chatModel || 'gemini-3-flash';
+
+    try {
+      const response = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          messages: history,
+          model: modelToUse,
+          currentCode: editableCode || '',
+        }),
+      });
+
+      const data = await response.json();
+
+      if (data.error) {
+        const errContent = `Error: ${data.error}`;
+        if (assistantMessageId) {
+          chatStore.updateMessage(activeChatId, assistantMessageId, errContent);
+        } else {
+          chatStore.addMessage(activeChatId, {
+            role: 'assistant',
+            content: errContent,
+            tokens: 10,
+          });
+        }
+        syncMessagesFromStore(activeChatId);
+      } else {
+        const aiContent = data.message?.content || 'No response received';
+        
+        if (assistantMessageId) {
+          // Update existing assistant message with new version
+          chatStore.updateMessage(activeChatId, assistantMessageId, aiContent);
+        } else {
+          // If no assistant message existed, add one
+          chatStore.addMessage(activeChatId, {
+            role: 'assistant',
+            content: aiContent,
+            tokens: Math.ceil(aiContent.length / 4),
+          });
+        }
+        
+        // Sync local messages state
+        syncMessagesFromStore(activeChatId);
+        
+        // Update visualizer artifact if code was generated
+        const extracted = extractCode(aiContent);
+        if (extracted) {
+          if (p5Code) setPreviousCode(p5Code);
+          setP5Code(extracted.code);
+          setEditableCode(extracted.code);
+          setActiveRenderer(extracted.renderer);
+          setActiveTab('preview');
+          setShowArtifact(true);
+          addArtifact(activeChatId, chat.title || 'Untitled', extracted.code, extracted.renderer);
+        }
+      }
+    } catch (err) {
+      const errMsg = 'Failed to connect to AI service. Please try again.';
+      if (assistantMessageId) {
+        chatStore.updateMessage(activeChatId, assistantMessageId, errMsg);
+      } else {
+        chatStore.addMessage(activeChatId, {
+          role: 'assistant',
+          content: errMsg,
+          tokens: 10,
+        });
+      }
+      syncMessagesFromStore(activeChatId);
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const renderAiMessage = (content: string, messageIndex: number) => {
@@ -1631,17 +1866,46 @@ const GenesisApp = () => {
                     <div className="space-y-5 max-w-3xl mx-auto">
                       {messages.map((msg, index) => {
                         const isUser = msg.type === 'user';
+                        const currentChat = activeChatId ? chatStore.chats.find(c => c.id === activeChatId) : null;
+                        const storeMessage = currentChat?.messages[index];
+                        const activeVersionIdx = storeMessage?.activeVersionIdx !== undefined ? storeMessage.activeVersionIdx : 0;
                         return (
                           <div
                             key={index}
                             className={`flex gap-3 ${isUser ? 'justify-end' : 'justify-start'} animate-fade-in`}
                           >
                             {!isUser && (
-                              <div className="w-7 h-7 rounded-full bg-[#1a6adf]/15 border border-[#1a6adf]/30 dark:bg-[#60aaff]/15 dark:border-[#60aaff]/30 flex items-center justify-center text-[#1a6adf] dark:text-[#60aaff] flex-shrink-0 mt-1 select-none">
-                                <Bot size={14} className="stroke-[1.8]" />
+                              <div className="hidden sm:flex w-7 h-7 rounded-full bg-[#1a6adf]/15 border border-[#1a6adf]/30 dark:bg-[#60aaff]/15 dark:border-[#60aaff]/30 items-center justify-center flex-shrink-0 mt-1 select-none">
+                                <div className="w-6 h-6 flex items-center justify-center">
+                                  <svg className="w-full h-full" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                    <defs>
+                                      <linearGradient id={`genesisGradMsg-${index}`} x1="0%" y1="0%" x2="100%" y2="100%">
+                                        <stop offset="0%" stopColor="#3b82f6" />
+                                        <stop offset="50%" stopColor="#60aaff" />
+                                        <stop offset="100%" stopColor="#8b5cf6" />
+                                      </linearGradient>
+                                    </defs>
+                                    <path 
+                                      d="M26 16C26 21.5228 21.5228 26 16 26C10.4772 26 6 21.5228 6 16C6 10.4772 10.4772 6 16 6C19.3431 6 22.2868 7.6393 24.1002 10.1584" 
+                                      stroke={`url(#genesisGradMsg-${index})`} 
+                                      strokeWidth="2.5" 
+                                      strokeLinecap="round" 
+                                    />
+                                    <path 
+                                      d="M16 16H25" 
+                                      stroke={`url(#genesisGradMsg-${index})`} 
+                                      strokeWidth="2.5" 
+                                      strokeLinecap="round" 
+                                    />
+                                    <path 
+                                      d="M16 11L17.5 14.5L21 16L17.5 17.5L16 21L14.5 17.5L11 16L14.5 14.5L16 11Z" 
+                                      fill={`url(#genesisGradMsg-${index})`} 
+                                    />
+                                  </svg>
+                                </div>
                               </div>
                             )}
-                            <div className="flex flex-col gap-1.5 max-w-[80%] group">
+                                                     <div className="flex flex-col gap-1.5 max-w-[92%] sm:max-w-[80%] group">
                               <div
                                 className={`p-4 rounded-xl shadow-sm border ${isUser
                                   ? 'bg-[#1a6adf] dark:bg-[#60aaff]/10 border-transparent dark:border-[#60aaff]/20 text-white dark:text-[#b8d4ff]'
@@ -1649,43 +1913,122 @@ const GenesisApp = () => {
                                   }`}
                               >
                                 {isUser ? (
-                                  <div className="whitespace-pre-wrap text-sm leading-relaxed">{msg.content}</div>
+                                  editingMessageId === storeMessage?.id && storeMessage ? (
+                                    <div className="space-y-2 min-w-[220px]">
+                                      <textarea
+                                        value={editingMessageText}
+                                        onChange={(e) => setEditingMessageText(e.target.value)}
+                                        className="w-full min-h-[60px] p-2 rounded-md border border-slate-300 dark:border-white/10 bg-white dark:bg-[#1a1525] text-sm text-gray-900 dark:text-white resize-y"
+                                        autoFocus
+                                      />
+                                      <div className="flex gap-2 justify-end">
+                                        <button
+                                          onClick={() => handleSaveHomeEdit(storeMessage.id, index)}
+                                          className="px-2.5 py-1 bg-white dark:bg-white text-black dark:text-black rounded text-xs font-semibold hover:bg-gray-100"
+                                        >
+                                          Save
+                                        </button>
+                                        <button
+                                          onClick={() => setEditingMessageId(null)}
+                                          className="px-2.5 py-1 border border-white/20 rounded text-xs font-semibold text-white/80 hover:bg-white/10"
+                                        >
+                                          Cancel
+                                        </button>
+                                      </div>
+                                    </div>
+                                  ) : (
+                                    <div className="whitespace-pre-wrap text-sm leading-relaxed">{msg.content}</div>
+                                  )
                                 ) : (
                                   renderAiMessage(msg.content, index)
                                 )}
                               </div>
                               
                               {/* Message Actions */}
-                              {!isUser && (
-                                <div className="flex items-center gap-2.5 px-1 mt-1 text-gray-400 opacity-0 group-hover:opacity-100 transition-opacity duration-150 select-none">
+                              <div className={`flex items-center gap-2.5 px-1 mt-1 text-gray-400 opacity-0 group-hover:opacity-100 transition-opacity duration-150 select-none text-[11px] ${isUser ? 'justify-end' : 'justify-start'}`}>
+                                {/* Timestamp details with hover tooltip */}
+                                <div className="relative group/tooltip flex items-center gap-1 cursor-default text-[10px] text-gray-400 dark:text-gray-500">
+                                  <span>{formatMessageTimestamp(storeMessage?.timestamp || new Date())}</span>
+                                  
+                                  {/* Tooltip content */}
+                                  <div className={`absolute bottom-full mb-1 hidden group-hover/tooltip:block bg-gray-900 dark:bg-popover border border-slate-700 dark:border-white/10 text-white dark:text-popover-foreground text-[10px] rounded px-2 py-1 shadow-md whitespace-nowrap z-50 ${isUser ? 'right-0' : 'left-0'}`}>
+                                    {new Date(storeMessage?.timestamp || new Date()).toLocaleDateString('id-ID', { dateStyle: 'medium' })}, {new Date(storeMessage?.timestamp || new Date()).toLocaleTimeString('id-ID', { timeStyle: 'short' }).replace('.', ':')} — {isUser ? 'saya' : 'asisten'}
+                                  </div>
+                                </div>
+
+                                <span className="text-gray-300 dark:text-white/5 select-none">|</span>
+
+                                {/* Version Pagination */}
+                                {storeMessage?.versions && storeMessage.versions.length > 1 && (
+                                  <>
+                                    <div className="flex items-center gap-1 bg-gray-100 dark:bg-white/5 border border-gray-200 dark:border-white/5 rounded px-1.5 py-0.5 text-[10px] text-gray-500 dark:text-gray-400">
+                                      <button
+                                        disabled={activeVersionIdx === 0}
+                                        onClick={() => handleSwitchHomeVersion(storeMessage.id, activeVersionIdx - 1)}
+                                        className="hover:text-[#1a6adf] dark:hover:text-white disabled:opacity-30 cursor-pointer"
+                                      >
+                                        <ChevronLeft size={10} />
+                                      </button>
+                                      <span className="font-mono">
+                                        {activeVersionIdx + 1} / {storeMessage.versions.length}
+                                      </span>
+                                      <button
+                                        disabled={activeVersionIdx === storeMessage.versions.length - 1}
+                                        onClick={() => handleSwitchHomeVersion(storeMessage.id, activeVersionIdx + 1)}
+                                        className="hover:text-[#1a6adf] dark:hover:text-white disabled:opacity-30 cursor-pointer"
+                                      >
+                                        <ChevronRight size={10} />
+                                      </button>
+                                    </div>
+                                    <span className="text-gray-300 dark:text-white/5 select-none">|</span>
+                                  </>
+                                )}
+
+                                {!isUser && (
+                                  <>
+                                    <button 
+                                      className="hover:text-[#1a6adf] dark:hover:text-white transition-colors cursor-pointer"
+                                      title="Like message"
+                                    >
+                                      <ThumbsUp size={11} />
+                                    </button>
+                                    <button 
+                                      className="hover:text-[#1a6adf] dark:hover:text-white transition-colors cursor-pointer"
+                                      title="Dislike message"
+                                    >
+                                      <ThumbsDown size={11} />
+                                    </button>
+                                  </>
+                                )}
+                                <button 
+                                  onClick={() => handleCopyText(msg.content)}
+                                  className="hover:text-[#1a6adf] dark:hover:text-white transition-colors cursor-pointer"
+                                  title="Copy message"
+                                >
+                                  <Copy size={11} />
+                                </button>
+                                {isUser && storeMessage && (
                                   <button 
-                                    className="hover:text-gray-900 dark:hover:text-white transition-colors cursor-pointer"
-                                    title="Like message"
+                                    onClick={() => {
+                                      setEditingMessageId(storeMessage.id);
+                                      setEditingMessageText(msg.content);
+                                    }}
+                                    className="hover:text-[#1a6adf] dark:hover:text-white transition-colors cursor-pointer"
+                                    title="Edit message"
                                   >
-                                    <ThumbsUp size={12} />
+                                    <Pencil size={11} />
                                   </button>
+                                )}
+                                {storeMessage && (
                                   <button 
-                                    className="hover:text-gray-900 dark:hover:text-white transition-colors cursor-pointer"
-                                    title="Dislike message"
-                                  >
-                                    <ThumbsDown size={12} />
-                                  </button>
-                                  <button 
-                                    onClick={() => handleCopyText(msg.content)}
-                                    className="hover:text-gray-900 dark:hover:text-white transition-colors cursor-pointer"
-                                    title="Copy message"
-                                  >
-                                    <Copy size={12} />
-                                  </button>
-                                  <button 
-                                    onClick={() => handleSendMessage(messages[index - 1]?.content)}
-                                    className="hover:text-gray-900 dark:hover:text-white transition-colors cursor-pointer"
+                                    onClick={() => handleRegenerateMessage(storeMessage.id)}
+                                    className="hover:text-[#1a6adf] dark:hover:text-white transition-colors cursor-pointer"
                                     title="Retry generation"
                                   >
-                                    <RotateCw size={12} />
+                                    <RotateCw size={11} />
                                   </button>
-                                </div>
-                              )}
+                                )}
+                              </div>
                             </div>
                           </div>
                         );
@@ -1778,19 +2121,31 @@ const GenesisApp = () => {
                     <button className="p-1.5 rounded-md transition-all cursor-pointer preview-panel-action">
                       <MoreHorizontal size={15} />
                     </button>
+                    {/* On Desktop: Fullscreen Toggle */}
                     <button 
                       onClick={() => setIsArtifactFullscreen(!isArtifactFullscreen)}
-                      className="p-1.5 rounded-md transition-all cursor-pointer preview-panel-action"
+                      className="hidden sm:block p-1.5 rounded-md transition-all cursor-pointer preview-panel-action"
                       title={isArtifactFullscreen ? "Exit Fullscreen" : "Fullscreen"}
                     >
                       {isArtifactFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
                     </button>
+                    {/* On Mobile: Chat Input Overlay Toggle */}
                     <button 
-                      onClick={() => setShowArtifact(false)}
+                      onClick={() => setShowMobileChatInput(!showMobileChatInput)}
+                      className={`block sm:hidden p-1.5 rounded-md transition-all cursor-pointer preview-panel-action ${showMobileChatInput ? 'text-[#1a6adf] dark:text-[#60aaff] bg-[#1a6adf]/10 dark:bg-white/10' : ''}`}
+                      title="Toggle Chat Input"
+                    >
+                      <MessageSquare size={15} />
+                    </button>
+                    <button 
+                      onClick={() => {
+                        setShowArtifact(false);
+                        setShowMobileChatInput(false);
+                      }}
                       className="p-1.5 rounded-md transition-all cursor-pointer preview-panel-action"
                       title="Close preview"
                     >
-                      <PanelRight size={15} />
+                      <X size={15} />
                     </button>
                   </div>
                 </div>
@@ -1869,8 +2224,15 @@ const GenesisApp = () => {
                     </div>
                   </div>
 
-                  {/* Right: Copy & Download tools */}
+                  {/* Right: Run, Copy & Download tools */}
                   <div className="flex items-center gap-1">
+                    <button 
+                      onClick={handleRunCode}
+                      className="p-1.5 rounded-md transition-all cursor-pointer preview-panel-action text-[#60aaff] hover:bg-[#60aaff]/10"
+                      title="Update preview"
+                    >
+                      <RefreshCw size={14} />
+                    </button>
                     <button 
                       onClick={handleCopyCode}
                       className="p-1.5 rounded-md transition-all cursor-pointer relative preview-panel-action"
@@ -1889,7 +2251,7 @@ const GenesisApp = () => {
                 </div>
               </div>
 
-              <div className="flex-1 overflow-auto p-4">
+              <div className="flex-1 overflow-auto p-4 relative">
                 {activeTab === 'preview' && (
                   <div className="h-full">
                     {p5Code && activeRenderer === 'd3' ? (
@@ -1921,21 +2283,56 @@ const GenesisApp = () => {
                       className="flex-1 w-full bg-gray-900 text-gray-100 p-4 rounded-lg font-mono text-sm resize-none focus:outline-none focus:ring-2 focus:ring-gray-600"
                       spellCheck={false}
                     />
-                    <div className="mt-2 flex justify-end">
-                      <button
-                        onClick={handleRunCode}
-                        className="flex items-center gap-2 px-4 py-2 bg-[#60aaff]/15 border border-[#60aaff]/35 text-[#60aaff] hover:bg-[#60aaff]/25 rounded-lg transition-colors cursor-pointer text-xs font-semibold"
-                      >
-                        <RefreshCw size={14} />
-                        Update Preview
-                      </button>
-                    </div>
                   </div>
                 )}
 
                 {activeTab === 'diff' && (
                   <div className="h-full">
                     <CodeDiff oldCode={previousCode} newCode={p5Code} />
+                  </div>
+                )}
+
+                {/* Floating Mobile Chat Input overlay */}
+                {showMobileChatInput && (
+                  <div className="block sm:hidden absolute bottom-6 left-4 right-4 z-30 p-3 bg-[#fffaf0]/92 dark:bg-[#0f0a1e]/94 border border-[#1e468c]/15 dark:border-white/15 rounded-2xl backdrop-blur-md shadow-[0_10px_35px_rgba(26,106,223,0.15)] dark:shadow-[0_10px_35px_rgba(0,0,0,0.55)]">
+                    <div className="flex flex-col">
+                      <textarea
+                        value={inputMessage}
+                        onChange={(e) => setInputMessage(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && !e.shiftKey) {
+                            e.preventDefault();
+                            if (!isLoading && inputMessage.trim()) {
+                              handleSendMessage();
+                              setShowMobileChatInput(false);
+                            }
+                          }
+                        }}
+                        disabled={isLoading}
+                        placeholder="Comment or ask for changes..."
+                        className="w-full bg-transparent border-0 outline-none resize-none min-h-[36px] max-h-[80px] text-sm leading-relaxed text-[#0a1628] dark:text-white placeholder-[#5580bb] dark:placeholder-gray-500 disabled:opacity-50"
+                        rows={1}
+                      />
+                      <div className="flex items-center justify-between mt-2 pt-1.5 border-t border-[#1e468c]/12 dark:border-white/5">
+                        <div className="text-[10px] text-gray-400 dark:text-gray-500 select-none">
+                          Ask AI to edit this design...
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            onClick={() => {
+                              if (!isLoading && inputMessage.trim()) {
+                                handleSendMessage();
+                                setShowMobileChatInput(false);
+                              }
+                            }}
+                            disabled={isLoading || !inputMessage.trim()}
+                            className="p-1.5 bg-[#1a6adf] hover:bg-[#1a6adf]/90 dark:bg-white text-white dark:text-black dark:hover:bg-gray-100 rounded-lg shadow-sm transition-colors cursor-pointer disabled:opacity-50"
+                          >
+                            <Send size={12} />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
                   </div>
                 )}
               </div>

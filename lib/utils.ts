@@ -34,6 +34,44 @@ export function formatDate(date: Date | string | number): string {
   });
 }
 
+export function formatMessageTimestamp(date: Date | string | number): string {
+  const dateObj = date instanceof Date ? date : new Date(date);
+  if (isNaN(dateObj.getTime())) {
+    return 'Invalid date';
+  }
+
+  const now = new Date();
+  
+  // Check if same day
+  const isSameDay = 
+    dateObj.getDate() === now.getDate() &&
+    dateObj.getMonth() === now.getMonth() &&
+    dateObj.getFullYear() === now.getFullYear();
+
+  if (isSameDay) {
+    return dateObj.toLocaleTimeString('en-US', {
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true
+    }); // e.g. "8:30 PM"
+  }
+
+  // Check if same year
+  const isSameYear = dateObj.getFullYear() === now.getFullYear();
+  if (isSameYear) {
+    return dateObj.toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric'
+    }); // e.g. "Dec 3"
+  }
+
+  // Different year
+  const month = (dateObj.getMonth() + 1).toString().padStart(2, '0');
+  const day = dateObj.getDate().toString().padStart(2, '0');
+  const year = dateObj.getFullYear().toString().slice(-2);
+  return `${month}/${day}/${year}`; // e.g. "12/30/24"
+}
+
 export function formatTokenCount(tokens: number): string {
   if (tokens < 1000) return tokens.toString();
   if (tokens < 1000000) return `${(tokens / 1000).toFixed(1)}K`;

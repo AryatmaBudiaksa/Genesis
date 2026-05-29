@@ -7,17 +7,12 @@ export interface ModelGroup {
 }
 
 export function getGroupedModels(): ModelGroup[] {
-  const resitaModels = Object.entries(AI_MODELS)
-    .filter(([key]) => key.startsWith('resita-'))
-    .map(([key, model]) => ({ key: key as AIModel, name: model.name }));
-
-  const nekolabsModels = Object.entries(AI_MODELS)
-    .filter(([key]) => key.startsWith('nekolabs-'))
+  const googleModels = Object.entries(AI_MODELS)
+    .filter(([key]) => key.startsWith('gemini-'))
     .map(([key, model]) => ({ key: key as AIModel, name: model.name }));
 
   return [
-    { label: 'Resita AI', models: resitaModels },
-    { label: 'NekoLabs AI', models: nekolabsModels },
+    { label: 'Google Gemini', models: googleModels },
   ];
 }
 

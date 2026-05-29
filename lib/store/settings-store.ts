@@ -20,8 +20,8 @@ interface SettingsStore {
 const defaultPreferences: UserPreferences = {
   theme: 'system',
   language: 'en',
-  defaultModel: 'nekolabs-gpt5mini',
-  defaultProvider: 'nekolabs',
+  defaultModel: 'gemini-3-flash',
+  defaultProvider: 'google',
   fontSize: 'medium',
   autoSave: true,
   showTokenCount: false,

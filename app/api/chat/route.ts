@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import axios from 'axios';
-import { API_CONFIG } from '@/config/constants';
+import { API_CONFIG, getGeminiApiKeys } from '@/config/constants';
 
 export async function POST(req: Request) {
   try {
@@ -178,211 +177,139 @@ Example SVG code format:
     const prompt = conversationContext.trim();
 
     // Handle Gemini Native API (Google Generative Language API)
-    if (model.startsWith('gemini-')) {
-      try {
-        const requestBody = {
-          contents: [
+    try {
+      const requestBody = {
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              {
+                text: prompt.trim(),
+              },
+            ],
+          },
+        ],
+        generationConfig: {
+          temperature: 0.7,
+          topK: 40,
+          topP: 0.95,
+          maxOutputTokens: 4096,
+        },
+      };
+
+      // Map model names to Gemini API model IDs
+      const modelIdMap: Record<string, string> = {
+        'gemini-3-flash': 'gemini-3-flash-preview',
+        'gemini-2.5-flash': 'gemini-2.5-flash',
+        'gemini-2.5-flash-lite': 'gemini-2.5-flash-lite',
+      };
+
+      const geminiModelId = modelIdMap[model] || 'gemini-3-flash-preview';
+
+      const apiKeys = getGeminiApiKeys();
+      if (apiKeys.length === 0) {
+        throw new Error('Gemini API key not configured');
+      }
+
+      let geminiResponse: any = null;
+      let lastErrorText = '';
+      let lastStatus = 500;
+      let success = false;
+
+      for (let i = 0; i < apiKeys.length; i++) {
+        const currentKey = apiKeys[i];
+        console.log(`Attempting Gemini API request with key ${i + 1}/${apiKeys.length}...`);
+        try {
+          geminiResponse = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${geminiModelId}:generateContent?key=${currentKey}`,
             {
-              role: 'user',
-              parts: [
-                {
-                  text: prompt.trim(),
-                },
-              ],
-            },
-          ],
-          generationConfig: {
-            temperature: 0.7,
-            topK: 40,
-            topP: 0.95,
-            maxOutputTokens: 4096,
-          },
-        };
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify(requestBody),
+            }
+          );
 
-        // Map model names to Gemini API model IDs
-        const modelIdMap: Record<string, string> = {
-          'gemini-3-flash': 'gemini-3-flash-preview',
-          'gemini-native': 'gemini-3-flash-preview',
-          'gemini-flash': 'gemini-3-flash-preview',
-        };
-
-        const geminiModelId = modelIdMap[model] || 'gemini-3-flash-preview';
-
-        const geminiResponse = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${geminiModelId}:generateContent?key=${API_CONFIG.GEMINI_API_KEY}`,
-          {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify(requestBody),
+          if (geminiResponse.ok) {
+            success = true;
+            break;
           }
-        );
 
-        if (!geminiResponse.ok) {
-          const errorText = await geminiResponse.text();
-          console.error('Gemini API Error:', errorText);
-          throw new Error(`Gemini API error (${geminiResponse.status}): ${errorText}`);
+          lastStatus = geminiResponse.status;
+          lastErrorText = await geminiResponse.text();
+          console.error(`Gemini API key ${i + 1} failed with status ${lastStatus}:`, lastErrorText);
+        } catch (fetchError: any) {
+          console.error(`Fetch error with key ${i + 1}:`, fetchError.message);
+          lastErrorText = fetchError.message;
+          lastStatus = 500;
         }
-
-        const data = await geminiResponse.json();
-
-        if (!data.candidates || !data.candidates[0]?.content?.parts?.[0]?.text) {
-          console.error('Invalid Gemini response:', data);
-          throw new Error('Invalid response from Gemini API');
-        }
-
-        const responseText = data.candidates[0].content.parts[0].text;
-
-        return NextResponse.json({
-          message: {
-            role: 'assistant',
-            content: responseText,
-            tokens: Math.ceil(responseText.length / 4),
-          },
-          usage: {
-            promptTokens: Math.ceil(prompt.length / 4),
-            completionTokens: Math.ceil(responseText.length / 4),
-            totalTokens: Math.ceil((prompt.length + responseText.length) / 4),
-          },
-        });
-      } catch (apiError: any) {
-        console.error('Gemini API error:', apiError.message);
-        return NextResponse.json(
-          {
-            error: apiError.message || 'Failed to get response from Gemini API',
-            details: apiError.message,
-          },
-          { status: 500 }
-        );
       }
-    }
 
-    if (model.startsWith('resita-')) {
-      try {
-        const response = await axios.get(API_CONFIG.RESITA_BASE_URL, {
-          params: {
-            prompt: prompt.trim(),
-            apikey: API_CONFIG.RESITA_API_KEY,
-          },
-          timeout: 30000,
-        });
+      if (!success || !geminiResponse) {
+        const isQuota = lastStatus === 429 ||
+                        lastErrorText.toLowerCase().includes('quota') ||
+                        lastErrorText.toLowerCase().includes('exhausted') ||
+                        lastErrorText.toLowerCase().includes('rate limit') ||
+                        lastErrorText.toLowerCase().includes('too many requests') ||
+                        lastErrorText.toLowerCase().includes('limit reached') ||
+                        lastErrorText.toLowerCase().includes('key expired') ||
+                        lastErrorText.toLowerCase().includes('invalid');
 
-        if (response.data.success && response.data.message) {
-          return NextResponse.json({
-            message: {
-              role: 'assistant',
-              content: response.data.message,
-              tokens: Math.ceil(response.data.message.length / 4),
+        if (isQuota) {
+          return NextResponse.json(
+            {
+              error: 'Your daily usage limit has been reached. Please come back tomorrow.',
+              details: `All Gemini API keys exhausted. Last error (${lastStatus}): ${lastErrorText}`,
             },
-            usage: {
-              promptTokens: Math.ceil(prompt.length / 4),
-              completionTokens: Math.ceil(response.data.message.length / 4),
-              totalTokens: Math.ceil((prompt.length + response.data.message.length) / 4),
-            },
-          });
-        } else {
-          throw new Error(response.data.message || 'API returned unsuccessful response');
+            { status: 429 }
+          );
         }
-      } catch (apiError: any) {
-        console.error('Resita API error:', apiError.response?.data || apiError.message);
-        const errorMessage = apiError.response?.data?.message
-          || apiError.response?.data?.error
-          || apiError.message
-          || 'Failed to get response from Resita API';
 
-        return NextResponse.json(
-          {
-            error: errorMessage,
-            details: apiError.response?.data || apiError.message
-          },
-          { status: 500 }
-        );
+        throw new Error(`Gemini API error (${lastStatus}): ${lastErrorText}`);
       }
-    }
 
-    if (model.startsWith('nekolabs-')) {
-      try {
-        const modelEndpoints: Record<string, string> = {
-          'nekolabs-gpt4o': '/ai/gpt/4o',
-          'nekolabs-gpt41': '/ai/gpt/4.1',
-          'nekolabs-gpt5mini': '/ai/gpt/5-mini',
-          'nekolabs-gpt5nano': '/ai/gpt/5-nano',
-        };
+      const data = await geminiResponse.json();
 
-        const endpoint = modelEndpoints[model];
-        if (!endpoint) {
-          throw new Error(`Unknown NekoLabs model: ${model}`);
-        }
-
-        const apiUrl = `${API_CONFIG.NEKOLABS_BASE_URL}${endpoint}`;
-
-        const response = await axios.get(apiUrl, {
-          params: {
-            text: prompt.trim(),
-          },
-          timeout: 30000,
-        });
-
-        if (response.data && response.data.success && response.data.result) {
-          return NextResponse.json({
-            message: {
-              role: 'assistant',
-              content: response.data.result,
-              tokens: Math.ceil(response.data.result.length / 4),
-            },
-            usage: {
-              promptTokens: Math.ceil(prompt.length / 4),
-              completionTokens: Math.ceil(response.data.result.length / 4),
-              totalTokens: Math.ceil((prompt.length + response.data.result.length) / 4),
-            },
-          });
-        } else if (response.data && response.data.answer) {
-          return NextResponse.json({
-            message: {
-              role: 'assistant',
-              content: response.data.answer,
-              tokens: Math.ceil(response.data.answer.length / 4),
-            },
-            usage: {
-              promptTokens: Math.ceil(prompt.length / 4),
-              completionTokens: Math.ceil(response.data.answer.length / 4),
-              totalTokens: Math.ceil((prompt.length + response.data.answer.length) / 4),
-            },
-          });
-        } else {
-          console.error('NekoLabs unexpected format:', response.data);
-          throw new Error('API returned no answer or result');
-        }
-      } catch (apiError: any) {
-        console.error('NekoLabs API error:', apiError.response?.data || apiError.message);
-        const errorMessage = apiError.response?.data?.message
-          || apiError.response?.data?.error
-          || apiError.message
-          || 'Failed to get response from NekoLabs API';
-
-        return NextResponse.json(
-          {
-            error: errorMessage,
-            details: apiError.response?.data || apiError.message
-          },
-          { status: 500 }
-        );
+      if (!data.candidates || !data.candidates[0]?.content?.parts?.[0]?.text) {
+        console.error('Invalid Gemini response:', data);
+        throw new Error('Invalid response from Gemini API');
       }
-    }
 
-    return NextResponse.json({
-      message: {
-        role: 'assistant',
-        content: 'This model is not yet implemented. Please use Resita or NekoLabs models.',
-        tokens: 50,
-      },
-      usage: {
-        promptTokens: 100,
-        completionTokens: 50,
-        totalTokens: 150,
-      },
-    });
+      const responseText = data.candidates[0].content.parts[0].text;
+
+      return NextResponse.json({
+        message: {
+          role: 'assistant',
+          content: responseText,
+          tokens: Math.ceil(responseText.length / 4),
+        },
+        usage: {
+          promptTokens: Math.ceil(prompt.length / 4),
+          completionTokens: Math.ceil(responseText.length / 4),
+          totalTokens: Math.ceil((prompt.length + responseText.length) / 4),
+        },
+      });
+    } catch (apiError: any) {
+      console.error('Gemini API error:', apiError.message);
+      
+      const isQuota = apiError.message?.toLowerCase().includes('quota') ||
+                      apiError.message?.toLowerCase().includes('exhausted') ||
+                      apiError.message?.toLowerCase().includes('rate limit') ||
+                      apiError.message?.toLowerCase().includes('too many requests') ||
+                      apiError.message?.toLowerCase().includes('limit reached') ||
+                      apiError.message?.toLowerCase().includes('429');
+
+      return NextResponse.json(
+        {
+          error: isQuota
+            ? 'Your daily usage limit has been reached. Please come back tomorrow.'
+            : (apiError.message || 'Failed to get response from Gemini API'),
+          details: apiError.message,
+        },
+        { status: isQuota ? 429 : 500 }
+      );
+    }
   } catch (error) {
     console.error('Chat API error:', error);
     return NextResponse.json(

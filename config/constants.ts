@@ -2,10 +2,6 @@ import { AIModel, AIProvider, ModelConfig } from '@/types';
 
 // API Configuration
 export const API_CONFIG = {
-  RESITA_BASE_URL: 'https://api.ferdev.my.id/ai/aicoding',
-  RESITA_API_KEY: process.env.RESITA_API_KEY || '',
-  NEKOLABS_BASE_URL: 'https://api.nekolabs.my.id',
-  NEKOLABS_IMAGE_ANALYSIS_PATH: '/ai/gpt/5',
   THUMBSNAP_API_URL: 'https://thumbsnap.com/api/upload',
   THUMBSNAP_API_KEY: process.env.THUMBSNAP_API_KEY || '',
   GEMINI_API_KEY: process.env.GEMINI_API_KEY || '',
@@ -17,6 +13,27 @@ export const API_CONFIG = {
   OPENROUTER_SITE_URL: process.env.NEXT_PUBLIC_SITE_URL || 'https://chat.fsu.my.id',
   OPENROUTER_SITE_NAME: 'Genesis',
 };
+
+// Helper to get all configured Gemini API keys for rotation
+export function getGeminiApiKeys(): string[] {
+  const keys: string[] = [];
+  
+  if (process.env.GEMINI_API_KEY) {
+    keys.push(process.env.GEMINI_API_KEY);
+  }
+  
+  let index = 1;
+  while (true) {
+    const key = process.env[`GEMINI_API_KEY_${index}`];
+    if (!key) break;
+    if (!keys.includes(key)) {
+      keys.push(key);
+    }
+    index++;
+  }
+  
+  return keys;
+}
 
 // Image Analysis Models
 export const IMAGE_ANALYSIS_MODELS = [
@@ -68,65 +85,21 @@ export const IMAGE_ANALYSIS_MODELS = [
   // }
 ];
 
-// Available AI Models Configuration
 export const AI_MODELS: Record<AIModel, { name: string; provider: AIProvider; contextWindow: number }> = {
-  // Resita API Models (Free to use)
-  'resita-aicoding': {
-    name: 'AI Coding',
-    provider: 'resita',
-    contextWindow: 128000,
+  'gemini-3-flash': {
+    name: 'Gemini 3 Flash (Preview)',
+    provider: 'google',
+    contextWindow: 1048576,
   },
-  'resita-claude': {
-    name: 'Claude AI',
-    provider: 'resita',
-    contextWindow: 200000,
+  'gemini-2.5-flash': {
+    name: 'Gemini 2.5 Flash',
+    provider: 'google',
+    contextWindow: 1048576,
   },
-  'resita-chatgpt': {
-    name: 'ChatGPT 4',
-    provider: 'resita',
-    contextWindow: 128000,
-  },
-  'resita-felo': {
-    name: 'Felo AI',
-    provider: 'resita',
-    contextWindow: 32000,
-  },
-  'resita-gemini': {
-    name: 'Gemini',
-    provider: 'resita',
-    contextWindow: 1000000,
-  },
-  'resita-gptlogic': {
-    name: 'GPT Logic',
-    provider: 'resita',
-    contextWindow: 32000,
-  },
-  'resita-venice': {
-    name: 'Venice AI',
-    provider: 'resita',
-    contextWindow: 32000,
-  },
-
-  // NekoLabs API Models (Free to use)
-  'nekolabs-gpt4o': {
-    name: 'GPT-4o',
-    provider: 'nekolabs',
-    contextWindow: 128000,
-  },
-  'nekolabs-gpt41': {
-    name: 'GPT-4.1',
-    provider: 'nekolabs',
-    contextWindow: 128000,
-  },
-  'nekolabs-gpt5mini': {
-    name: 'GPT-5 Mini',
-    provider: 'nekolabs',
-    contextWindow: 128000,
-  },
-  'nekolabs-gpt5nano': {
-    name: 'GPT-5 Nano',
-    provider: 'nekolabs',
-    contextWindow: 128000,
+  'gemini-2.5-flash-lite': {
+    name: 'Gemini 2.5 Flash Lite',
+    provider: 'google',
+    contextWindow: 1048576,
   },
 };
 
@@ -134,26 +107,21 @@ export const AI_MODELS: Record<AIModel, { name: string; provider: AIProvider; co
 export const DEFAULT_MODEL_CONFIG: ModelConfig = {
   id: 'default',
   name: 'Default Configuration',
-  provider: 'resita',
-  model: 'resita-chatgpt',
+  provider: 'google',
+  model: 'gemini-3-flash',
   temperature: 0.7,
   maxTokens: 4096,
-  topP: 1,
+  topP: 0.95,
   frequencyPenalty: 0,
   presencePenalty: 0,
-  systemPrompt: 'You are a helpful AI assistant with vision capabilities. You can analyze images and provide detailed information about them.',
+  systemPrompt: 'You are Genesis, a creative AI assistant specialized in generating visual content using p5.js, D3.js, SVG, and Mermaid.js.',
 };
 
 // Model Pricing (per 1K tokens)
 export const MODEL_PRICING = {
-  // Resita API (Free to use)
-  'resita-aicoding': { input: 0, output: 0 },
-  'resita-claude': { input: 0, output: 0 },
-  'resita-chatgpt': { input: 0, output: 0 },
-  'resita-felo': { input: 0, output: 0 },
-  'resita-gemini': { input: 0, output: 0 },
-  'resita-gptlogic': { input: 0, output: 0 },
-  'resita-venice': { input: 0, output: 0 },
+  'gemini-3-flash': { input: 0, output: 0 },
+  'gemini-2.5-flash': { input: 0, output: 0 },
+  'gemini-2.5-flash-lite': { input: 0, output: 0 },
 };
 
 // Image Analysis Types
