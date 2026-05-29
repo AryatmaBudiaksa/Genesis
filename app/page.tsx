@@ -985,27 +985,16 @@ const GenesisApp = () => {
       <div className="flex-1 flex flex-col min-w-0 z-10 relative bg-transparent">
         {/* Content Area */}
         <div className="flex-1 overflow-hidden flex bg-transparent relative">
-          {/* Floating Toggle Button to Open Sidescreen */}
-          {!showArtifact && p5Code && (
-            <button 
-              onClick={() => setShowArtifact(true)}
-              className="absolute right-4 top-4 z-20 p-2 bg-[#fffaf0]/80 dark:bg-[#0f0a1e]/85 border border-[#1e468c]/12 dark:border-white/10 rounded-lg hover:bg-gray-100 dark:hover:bg-white/10 text-gray-500 hover:text-gray-900 dark:hover:text-white transition-all cursor-pointer shadow-md backdrop-blur-md"
-              title="Open Preview Panel"
-            >
-              <PanelRight size={17} />
-            </button>
-          )}
-
           {/* Chat Area */}
           <div className={`flex-1 flex flex-col min-w-0 ${showArtifact && !isArtifactFullscreen ? 'w-1/2' : showArtifact && isArtifactFullscreen ? 'hidden' : 'w-full'} bg-transparent`}>
             {/* Header */}
             <div className="border-b border-[#1e468c]/12 dark:border-white/10 p-4 flex items-center justify-between flex-shrink-0 bg-[#fffaf0]/28 dark:bg-transparent backdrop-blur-md dark:backdrop-blur-none">
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-3 min-w-0 flex-1">
                 {/* Logo toggle button on mobile when sidebar is hidden */}
                 {!sidebarOpen && (
                   <button
                     onClick={() => setSidebarOpen(true)}
-                    className="group md:hidden w-8 h-8 rounded-lg flex items-center justify-center hover:bg-[#60aaff]/15 transition-all cursor-pointer mr-1 relative"
+                    className="group md:hidden w-8 h-8 rounded-lg flex items-center justify-center hover:bg-[#60aaff]/15 transition-all cursor-pointer mr-1 relative flex-shrink-0"
                     title="Open sidebar"
                   >
                     <PanelLeft size={18} className="absolute opacity-0 group-hover:opacity-100 transition-all duration-300 ease-in-out text-gray-500 dark:text-gray-400" />
@@ -1051,7 +1040,7 @@ const GenesisApp = () => {
                     </span>
                   )
                 )}
-                <div className="flex items-center gap-1.5 select-none">
+                <div className="flex items-center gap-1.5 select-none flex-shrink-0">
                   {/* Full plan badge on desktop/tablets */}
                   <div className="hidden sm:flex items-center gap-1.5 plan-badge-custom rounded-full px-3.5 py-1 text-xs font-medium">
                     <span>Free Plan</span>
@@ -1073,6 +1062,19 @@ const GenesisApp = () => {
                     <Sparkles size={14} className="animate-pulse" fill="currentColor" />
                   </button>
                 </div>
+              </div>
+
+              {/* Header Right Actions (e.g. Preview Panel Toggle Button) */}
+              <div className="flex items-center gap-2 flex-shrink-0">
+                {!showArtifact && p5Code && (
+                  <button 
+                    onClick={() => setShowArtifact(true)}
+                    className="p-2 bg-[#fffaf0]/80 dark:bg-[#0f0a1e]/85 border border-[#1e468c]/12 dark:border-white/10 rounded-lg hover:bg-gray-100 dark:hover:bg-white/10 text-gray-500 hover:text-gray-900 dark:hover:text-white transition-all cursor-pointer shadow-sm backdrop-blur-sm"
+                    title="Open Preview Panel"
+                  >
+                    <PanelRight size={17} />
+                  </button>
+                )}
               </div>
             </div>
             {currentView === 'home' ? (
@@ -1803,21 +1805,21 @@ const GenesisApp = () => {
                         className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-all cursor-pointer preview-panel-tab ${activeTab === 'preview' ? 'active' : ''}`}
                       >
                         <Eye size={13} />
-                        <span>Preview</span>
+                        <span className="hidden sm:inline">Preview</span>
                       </button>
                       <button
                         onClick={() => setActiveTab('code')}
                         className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-all cursor-pointer preview-panel-tab ${activeTab === 'code' ? 'active' : ''}`}
                       >
                         <Code size={13} />
-                        <span>Code</span>
+                        <span className="hidden sm:inline">Code</span>
                       </button>
                       <button
                         onClick={() => setActiveTab('diff')}
                         className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-all cursor-pointer preview-panel-tab ${activeTab === 'diff' ? 'active' : ''}`}
                       >
                         <GitCompare size={13} />
-                        <span>Diff</span>
+                        <span className="hidden sm:inline">Diff</span>
                       </button>
                     </div>
 
