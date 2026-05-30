@@ -68,7 +68,7 @@ paths:
                   messages:
                     - role: user
                       content: "What is artificial intelligence?"
-                  model: "resita-chatgpt"
+                  model: "gemini-3-flash"
                   temperature: 0.7
               chatWithImage:
                 summary: Chat with image context
@@ -76,7 +76,7 @@ paths:
                   messages:
                     - role: user
                       content: "What's in this image?"
-                  model: "nekolabs-gpt5mini"
+                  model: "gemini-2.5-flash"
                   imageUrl: "/temp/abc123_1234567890.jpg"
                   temperature: 0.8
               multiTurnChat:
@@ -89,7 +89,7 @@ paths:
                       content: "Quantum computing is a revolutionary..."
                     - role: user
                       content: "Can you explain more about qubits?"
-                  model: "resita-claude"
+                  model: "gemini-2.5-flash-lite"
       responses:
         '200':
           description: Successful response with streaming data
@@ -280,7 +280,7 @@ paths:
                         - "purple"
                       mood: "serene and peaceful"
                       confidence: 0.95
-                    model: "nekolabs-gpt5mini"
+                    model: "gemini-2.5-flash"
                     processingTime: 2.3
         '400':
           $ref: '#/components/responses/BadRequest'
@@ -323,7 +323,7 @@ paths:
                 summary: Text analysis
                 value:
                   prompt: "Explain quantum computing in simple terms"
-                  model: "resita-chatgpt"
+                  model: "gemini-3-flash"
                   generationConfig:
                     temperature: 0.7
                     maxOutputTokens: 1024
@@ -332,7 +332,7 @@ paths:
                 value:
                   prompt: "Describe this image in detail"
                   imageUrl: "https://example.com/image.jpg"
-                  model: "nekolabs-gpt5mini"
+                  model: "gemini-2.5-flash"
                   generationConfig:
                     temperature: 0.9
                     topK: 40
@@ -360,7 +360,7 @@ paths:
                   value:
                     success: true
                     response: "Quantum computing is a revolutionary approach to computation that leverages the principles of quantum mechanics..."
-                    model: "resita-chatgpt"
+                    model: "gemini-3-flash"
                     safetyRatings:
                       - category: "HARM_CATEGORY_HARASSMENT"
                         probability: "NEGLIGIBLE"
@@ -462,19 +462,11 @@ components:
         model:
           type: string
           description: AI model to use
-          default: "resita-chatgpt"
+          default: "gemini-3-flash"
           enum:
-            - resita-aicoding
-            - resita-claude
-            - resita-chatgpt
-            - resita-felo
-            - resita-gemini
-            - resita-gptlogic
-            - resita-venice
-            - nekolabs-gpt4o
-            - nekolabs-gpt41
-            - nekolabs-gpt5mini
-            - nekolabs-gpt5nano
+            - gemini-3-flash
+            - gemini-2.5-flash
+            - gemini-2.5-flash-lite
         temperature:
           type: number
           description: Controls randomness in generation (0.0 = deterministic, 1.0 = very random)
@@ -626,19 +618,11 @@ components:
         model:
           type: string
           description: AI model to use
-          default: "resita-chatgpt"
+          default: "gemini-3-flash"
           enum:
-            - resita-aicoding
-            - resita-claude
-            - resita-chatgpt
-            - resita-felo
-            - resita-gemini
-            - resita-gptlogic
-            - resita-venice
-            - nekolabs-gpt4o
-            - nekolabs-gpt41
-            - nekolabs-gpt5mini
-            - nekolabs-gpt5nano
+            - gemini-3-flash
+            - gemini-2.5-flash
+            - gemini-2.5-flash-lite
         generationConfig:
           $ref: '#/components/schemas/GenerationConfig'
         safetySettings:

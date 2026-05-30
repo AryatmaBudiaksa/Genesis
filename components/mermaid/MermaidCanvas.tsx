@@ -147,7 +147,7 @@ const MermaidCanvas: React.FC<MermaidCanvasProps> = ({ code, width = 400, height
         srcDoc={htmlContent}
         className="w-full flex-1 border-0 rounded-lg bg-white"
         style={{ minHeight: `${height}px` }}
-        sandbox="allow-scripts allow-same-origin"
+        sandbox="allow-scripts"
         title="Mermaid Diagram"
       />
     </div>

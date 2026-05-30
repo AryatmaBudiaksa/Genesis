@@ -10,6 +10,152 @@ import { useChatStore } from '@/lib/store/chat-store';
 import { cn, formatDate } from '@/lib/utils';
 import { Chat } from '@/types';
 
+interface ChatItemProps {
+  chat: Chat;
+  isActive: boolean;
+  isOpen: boolean;
+  isEditing: boolean;
+  editTitle: string;
+  setEditTitle: (val: string) => void;
+  showOptions: boolean;
+  setShowOptions: (show: boolean) => void;
+  onSelect: () => void;
+  onSaveEdit: () => void;
+  onCancelEdit: () => void;
+  onStar: (e: React.MouseEvent) => void;
+  onStartEdit: (e: React.MouseEvent) => void;
+  onDeleteClick: (e: React.MouseEvent) => void;
+}
+
+const ChatItem: React.FC<ChatItemProps> = ({
+  chat,
+  isActive,
+  isOpen,
+  isEditing,
+  editTitle,
+  setEditTitle,
+  showOptions,
+  setShowOptions,
+  onSelect,
+  onSaveEdit,
+  onCancelEdit,
+  onStar,
+  onStartEdit,
+  onDeleteClick,
+}) => {
+  return (
+    <div
+      className={cn(
+        'group relative flex items-center gap-2 rounded-md cursor-pointer transition-all duration-200',
+        isActive 
+          ? 'bg-primary/10 border border-primary/20' 
+          : 'hover:bg-muted/50 border border-transparent',
+        'mb-1',
+        isOpen ? 'px-3 py-2.5' : 'lg:px-2 lg:py-2 lg:justify-center px-3 py-2.5'
+      )}
+      onClick={() => !isEditing && onSelect()}
+      title={!isOpen ? chat.title : undefined}
+    >
+      <MessageSquare className={cn(
+        "h-4 w-4 shrink-0",
+        isActive ? "text-primary" : "text-muted-foreground"
+      )} />
+      
+      {isOpen && (
+        <>
+          <div className="flex-1 min-w-0">
+            {isEditing ? (
+              <input
+                type="text"
+                value={editTitle}
+                onChange={(e) => setEditTitle(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') onSaveEdit();
+                  if (e.key === 'Escape') onCancelEdit();
+                }}
+                onBlur={onSaveEdit}
+                className="w-full px-2 py-1 text-sm bg-background border rounded focus:outline-none focus:ring-2 focus:ring-primary"
+                autoFocus
+                onClick={(e) => e.stopPropagation()}
+              />
+            ) : (
+              <>
+                <div className={cn(
+                  "text-sm font-medium truncate",
+                  isActive && "text-primary"
+                )}>
+                  {chat.title}
+                </div>
+                <div className="text-xs text-muted-foreground mt-0.5">
+                  {formatDate(chat.updatedAt)}
+                </div>
+              </>
+            )}
+          </div>
+
+          {!isEditing && (
+            <div className="flex items-center gap-1 shrink-0">
+              {chat.isStarred && (
+                <Star className="h-3.5 w-3.5 fill-amber-500 text-amber-500" />
+              )}
+              
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setShowOptions(!showOptions);
+                }}
+                className={cn(
+                  "p-1.5 hover:bg-muted rounded transition-opacity",
+                  "opacity-0 group-hover:opacity-100"
+                )}
+              >
+                <MoreVertical className="h-4 w-4" />
+              </button>
+            </div>
+          )}
+        </>
+      )}
+
+      {/* Options Menu */}
+      {showOptions && (
+        <>
+          <div 
+            className="fixed inset-0 z-10" 
+            onClick={(e) => {
+              e.stopPropagation();
+              setShowOptions(false);
+            }}
+          />
+          <div className="absolute right-0 top-full mt-1 w-44 bg-popover border rounded-md shadow-lg z-20 py-1" onClick={(e) => e.stopPropagation()}>
+            <button
+              onClick={(e) => onStar(e)}
+              className="w-full px-3 py-2 text-left text-sm hover:bg-accent flex items-center gap-2 transition-colors"
+            >
+              <Star className="h-4 w-4" />
+              {chat.isStarred ? 'Remove star' : 'Add star'}
+            </button>
+            <button
+              onClick={(e) => onStartEdit(e)}
+              className="w-full px-3 py-2 text-left text-sm hover:bg-accent flex items-center gap-2 transition-colors"
+            >
+              <Edit2 className="h-4 w-4" />
+              Rename
+            </button>
+            <div className="my-1 border-t" />
+            <button
+              onClick={(e) => onDeleteClick(e)}
+              className="w-full px-3 py-2 text-left text-sm hover:bg-destructive/10 text-destructive flex items-center gap-2 transition-colors"
+            >
+              <Trash2 className="h-4 w-4" />
+              Delete
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+};
+
 interface SidebarProps {
   isOpen?: boolean;
   onClose?: () => void;
@@ -101,120 +247,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen = true, onClose }) => {
     setEditTitle('');
   };
 
-  const ChatItem: React.FC<{ chat: Chat }> = ({ chat }) => {
-    const isActive = chat.id === currentChatId;
-    const isEditing = editingId === chat.id;
-
-    return (
-      <div
-        className={cn(
-          'group relative flex items-center gap-2 rounded-md cursor-pointer transition-all duration-200',
-          isActive 
-            ? 'bg-primary/10 border border-primary/20' 
-            : 'hover:bg-muted/50 border border-transparent',
-          'mb-1',
-          isOpen ? 'px-3 py-2.5' : 'lg:px-2 lg:py-2 lg:justify-center px-3 py-2.5'
-        )}
-        onClick={() => !isEditing && handleSelectChat(chat.id)}
-        title={!isOpen ? chat.title : undefined}
-      >
-        <MessageSquare className={cn(
-          "h-4 w-4 shrink-0",
-          isActive ? "text-primary" : "text-muted-foreground"
-        )} />
-        
-        {isOpen && (
-          <>
-            <div className="flex-1 min-w-0">
-              {isEditing ? (
-                <input
-                  type="text"
-                  value={editTitle}
-                  onChange={(e) => setEditTitle(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') handleSaveEdit(chat.id);
-                    if (e.key === 'Escape') handleCancelEdit();
-                  }}
-                  onBlur={() => handleSaveEdit(chat.id)}
-                  className="w-full px-2 py-1 text-sm bg-background border rounded focus:outline-none focus:ring-2 focus:ring-primary"
-                  autoFocus
-                  onClick={(e) => e.stopPropagation()}
-                />
-              ) : (
-                <>
-                  <div className={cn(
-                    "text-sm font-medium truncate",
-                    isActive && "text-primary"
-                  )}>
-                    {chat.title}
-                  </div>
-                  <div className="text-xs text-muted-foreground mt-0.5">
-                    {formatDate(chat.updatedAt)}
-                  </div>
-                </>
-              )}
-            </div>
-
-            {!isEditing && (
-              <div className="flex items-center gap-1 shrink-0">
-                {chat.isStarred && (
-                  <Star className="h-3.5 w-3.5 fill-amber-500 text-amber-500" />
-                )}
-                
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setShowOptions(showOptions === chat.id ? null : chat.id);
-                  }}
-                  className={cn(
-                    "p-1.5 hover:bg-muted rounded transition-opacity",
-                    "opacity-0 group-hover:opacity-100"
-                  )}
-                >
-                  <MoreVertical className="h-4 w-4" />
-                </button>
-              </div>
-            )}
-          </>
-        )}
-
-        {/* Options Menu */}
-        {showOptions === chat.id && (
-          <>
-            <div 
-              className="fixed inset-0 z-10" 
-              onClick={() => setShowOptions(null)}
-            />
-            <div className="absolute right-0 top-full mt-1 w-44 bg-popover border rounded-md shadow-lg z-20 py-1">
-              <button
-                onClick={(e) => handleStarChat(e, chat.id)}
-                className="w-full px-3 py-2 text-left text-sm hover:bg-accent flex items-center gap-2 transition-colors"
-              >
-                <Star className="h-4 w-4" />
-                {chat.isStarred ? 'Remove star' : 'Add star'}
-              </button>
-              <button
-                onClick={(e) => handleStartEdit(e, chat)}
-                className="w-full px-3 py-2 text-left text-sm hover:bg-accent flex items-center gap-2 transition-colors"
-              >
-                <Edit2 className="h-4 w-4" />
-                Rename
-              </button>
-              <div className="my-1 border-t" />
-              <button
-                onClick={(e) => handleDeleteClick(e, chat.id)}
-                className="w-full px-3 py-2 text-left text-sm hover:bg-destructive/10 text-destructive flex items-center gap-2 transition-colors"
-              >
-                <Trash2 className="h-4 w-4" />
-                Delete
-              </button>
-            </div>
-          </>
-        )}
-      </div>
-    );
-  };
-
   return (
     <div className={cn(
       "fixed lg:relative inset-y-0 left-0 z-40",
@@ -285,7 +317,23 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen = true, onClose }) => {
             )}
             <div className="space-y-0.5">
               {starredChats.map((chat) => (
-                <ChatItem key={chat.id} chat={chat} />
+                <ChatItem
+                  key={chat.id}
+                  chat={chat}
+                  isActive={chat.id === currentChatId}
+                  isOpen={isOpen}
+                  isEditing={editingId === chat.id}
+                  editTitle={editTitle}
+                  setEditTitle={setEditTitle}
+                  showOptions={showOptions === chat.id}
+                  setShowOptions={(show) => setShowOptions(show ? chat.id : null)}
+                  onSelect={() => handleSelectChat(chat.id)}
+                  onSaveEdit={() => handleSaveEdit(chat.id)}
+                  onCancelEdit={handleCancelEdit}
+                  onStar={(e) => handleStarChat(e, chat.id)}
+                  onStartEdit={(e) => handleStartEdit(e, chat)}
+                  onDeleteClick={(e) => handleDeleteClick(e, chat.id)}
+                />
               ))}
             </div>
           </div>
@@ -301,7 +349,23 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen = true, onClose }) => {
             )}
             <div className="space-y-0.5">
               {regularChats.map((chat) => (
-                <ChatItem key={chat.id} chat={chat} />
+                <ChatItem
+                  key={chat.id}
+                  chat={chat}
+                  isActive={chat.id === currentChatId}
+                  isOpen={isOpen}
+                  isEditing={editingId === chat.id}
+                  editTitle={editTitle}
+                  setEditTitle={setEditTitle}
+                  showOptions={showOptions === chat.id}
+                  setShowOptions={(show) => setShowOptions(show ? chat.id : null)}
+                  onSelect={() => handleSelectChat(chat.id)}
+                  onSaveEdit={() => handleSaveEdit(chat.id)}
+                  onCancelEdit={handleCancelEdit}
+                  onStar={(e) => handleStarChat(e, chat.id)}
+                  onStartEdit={(e) => handleStartEdit(e, chat)}
+                  onDeleteClick={(e) => handleDeleteClick(e, chat.id)}
+                />
               ))}
             </div>
           </div>

@@ -198,13 +198,13 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
           {/* Left section: Timestamp details with hover tooltip */}
           <div className="relative group/tooltip flex items-center gap-1.5 cursor-default select-none">
             <span className="font-mono text-[10px] bg-muted px-1.5 py-0.5 rounded">
-              {isUser ? 'saya' : 'asisten'}
+              {isUser ? 'you' : 'assistant'}
             </span>
             <span>{formatMessageTimestamp(message.timestamp)}</span>
             
             {/* Tooltip content */}
             <div className="absolute bottom-full left-0 mb-1 hidden group-hover/tooltip:block bg-popover border text-popover-foreground text-[10px] rounded px-2 py-1 shadow-md whitespace-nowrap z-50">
-              {new Date(message.timestamp).toLocaleDateString('id-ID', { dateStyle: 'medium' })}, {new Date(message.timestamp).toLocaleTimeString('id-ID', { timeStyle: 'short' }).replace('.', ':')} — {isUser ? 'saya' : 'asisten'}
+              {new Date(message.timestamp).toLocaleDateString('en-US', { dateStyle: 'medium' })}, {new Date(message.timestamp).toLocaleTimeString('en-US', { timeStyle: 'short' })} — {isUser ? 'you' : 'assistant'}
             </div>
           </div>
 

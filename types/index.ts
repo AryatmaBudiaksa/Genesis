@@ -150,3 +150,15 @@ export interface ExportOptions {
   includeImages: boolean;
   includeMetadata: boolean;
 }
+
+// Renderer and Artifact Types
+export type RendererType = 'p5' | 'd3' | 'svg' | 'mermaid';
+
+export interface Artifact {
+  id: string;
+  chatId: string;
+  chatTitle: string;
+  code: string;
+  renderer: RendererType;
+  createdAt: Date;
+}

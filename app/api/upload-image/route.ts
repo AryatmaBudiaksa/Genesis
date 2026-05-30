@@ -21,6 +21,26 @@ export async function POST(req: Request) {
       );
     }
 
+    // Validate file magic bytes (binary signature)
+    const arrayBuffer = await file.arrayBuffer();
+    const bytes = new Uint8Array(arrayBuffer.slice(0, 4));
+    let header = '';
+    for (let i = 0; i < bytes.length; i++) {
+      header += bytes[i].toString(16).padStart(2, '0').toUpperCase();
+    }
+
+    const isJpeg = header.startsWith('FFD8FF');
+    const isPng = header.startsWith('89504E47');
+    const isGif = header.startsWith('47494638');
+    const isWebp = header.startsWith('52494646'); // RIFF
+
+    if (!isJpeg && !isPng && !isGif && !isWebp) {
+      return NextResponse.json(
+        { error: 'Invalid image signature. Only real JPEG, PNG, GIF, and WebP files are allowed.' },
+        { status: 400 }
+      );
+    }
+
     // Validate file size (max 10MB for ThumbSnap)
     if (file.size > 10 * 1024 * 1024) {
       return NextResponse.json(

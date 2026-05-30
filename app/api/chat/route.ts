@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { API_CONFIG, getGeminiApiKeys } from '@/config/constants';
+import { callGeminiWithRotation } from '@/lib/gemini-client';
 
 export async function POST(req: Request) {
   try {
@@ -12,8 +12,19 @@ export async function POST(req: Request) {
       );
     }
 
-    // Build conversation context from all messages
-    let conversationContext = `You are Genesis, a creative AI assistant specialized in generating visual content using p5.js, D3.js, SVG, and Mermaid.js.
+    // Get the last user message
+    const lastMessage = messages[messages.length - 1];
+    const lastUserPrompt = lastMessage?.content || '';
+
+    if (!lastUserPrompt || lastUserPrompt.trim() === '') {
+      return NextResponse.json(
+        { error: 'Empty message content' },
+        { status: 400 }
+      );
+    }
+
+    // Build system instruction
+    let systemPrompt = `You are Genesis, a creative AI assistant specialized in generating visual content using p5.js, D3.js, SVG, and Mermaid.js.
 
 RENDERER SELECTION RULES:
 - Use p5.js for: generative art, simple visuals, sketches, interactive canvas, or animations if relevant
@@ -72,12 +83,11 @@ GENERAL RULES:
 
     // If there's existing code, instruct AI to modify it
     if (currentCode && currentCode.trim()) {
-      // Detect which renderer the existing code uses
       const trimmedCode = currentCode.trimStart();
       const isD3 = trimmedCode.startsWith('// renderer: d3');
       const isSVG = trimmedCode.startsWith('// renderer: svg');
       const rendererName = isD3 ? 'D3.js' : isSVG ? 'SVG' : 'p5.js';
-      conversationContext += `
+      systemPrompt += `
 CRITICAL: The user already has existing ${rendererName} code. You must MODIFY this existing code based on their request, NOT create completely new code from scratch.
 - Keep the existing structure and logic that works
 - Only add, remove, or modify the parts necessary to fulfill the user's new request
@@ -89,10 +99,9 @@ CRITICAL: The user already has existing ${rendererName} code. You must MODIFY th
 ${currentCode}
 \`\`\`
 === END CURRENT CODE ===
-
 `;
     } else {
-      conversationContext += `
+      systemPrompt += `
 Example p5.js code format:
 \`\`\`javascript
 // renderer: p5
@@ -137,184 +146,83 @@ Example SVG code format:
   <text x="200" y="210" text-anchor="middle" fill="white" font-size="24" font-family="sans-serif">Hello</text>
 </svg>
 \`\`\`
-
 `;
     }
 
-    conversationContext += `Continue the conversation naturally based on the chat history below.
+    // Map roles to Gemini roles ('user' and 'model')
+    const contents = messages.map((msg: any) => ({
+      role: msg.role === 'assistant' ? 'model' : 'user',
+      parts: [
+        {
+          text: msg.content || '',
+        },
+      ],
+    }));
 
-=== Chat History ===
-`;
-
-    for (let i = 0; i < messages.length; i++) {
-      const msg = messages[i];
-      if (msg.role === 'user') {
-        conversationContext += `User: ${msg.content}\n`;
-      } else if (msg.role === 'assistant') {
-        conversationContext += `Assistant: ${msg.content}\n`;
-      }
-    }
-
-    conversationContext += '\n=== Instructions ===\n';
-    if (currentCode && currentCode.trim()) {
-      conversationContext += 'Based on the conversation and the EXISTING CODE above, modify the code to fulfill the user\'s request. Output the complete modified code. Remember to keep the // renderer: comment on the first line.\n';
-    } else {
-      conversationContext += 'Based on the conversation above, provide a helpful and contextually relevant response. If the user wants something visual, choose the appropriate renderer (p5.js for art/animation, D3.js for data visualization, SVG for illustrations/logos/diagrams/icons) and generate the code with the correct // renderer: comment on the first line.\n';
-    }
-
-    // Get the last user message
-    const lastMessage = messages[messages.length - 1];
-    const simplePrompt = lastMessage?.content || '';
-
-    if (!simplePrompt || simplePrompt.trim() === '') {
-      return NextResponse.json(
-        { error: 'Empty message content' },
-        { status: 400 }
-      );
-    }
-
-    // Use full context with history for better responses
-    const prompt = conversationContext.trim();
-
-    // Handle Gemini Native API (Google Generative Language API)
-    try {
-      const requestBody = {
-        contents: [
+    const requestBody = {
+      contents,
+      systemInstruction: {
+        parts: [
           {
-            role: 'user',
-            parts: [
-              {
-                text: prompt.trim(),
-              },
-            ],
+            text: systemPrompt,
           },
         ],
-        generationConfig: {
-          temperature: 0.7,
-          topK: 40,
-          topP: 0.95,
-          maxOutputTokens: 4096,
-        },
-      };
+      },
+      generationConfig: {
+        temperature: 0.7,
+        topK: 40,
+        topP: 0.95,
+        maxOutputTokens: 4096,
+      },
+    };
 
-      // Map model names to Gemini API model IDs
-      const modelIdMap: Record<string, string> = {
-        'gemini-3-flash': 'gemini-3-flash-preview',
-        'gemini-2.5-flash': 'gemini-2.5-flash',
-        'gemini-2.5-flash-lite': 'gemini-2.5-flash-lite',
-      };
+    // Map model names to Gemini API model IDs
+    const modelIdMap: Record<string, string> = {
+      'gemini-3-flash': 'gemini-3-flash-preview',
+      'gemini-2.5-flash': 'gemini-2.5-flash',
+      'gemini-2.5-flash-lite': 'gemini-2.5-flash-lite',
+    };
 
-      const geminiModelId = modelIdMap[model] || 'gemini-3-flash-preview';
+    const geminiModelId = modelIdMap[model] || 'gemini-3-flash-preview';
 
-      const apiKeys = getGeminiApiKeys();
-      if (apiKeys.length === 0) {
-        throw new Error('Gemini API key not configured');
-      }
+    // Call Gemini with Key Rotation
+    const data = await callGeminiWithRotation(geminiModelId, requestBody);
 
-      let geminiResponse: any = null;
-      let lastErrorText = '';
-      let lastStatus = 500;
-      let success = false;
-
-      for (let i = 0; i < apiKeys.length; i++) {
-        const currentKey = apiKeys[i];
-        console.log(`Attempting Gemini API request with key ${i + 1}/${apiKeys.length}...`);
-        try {
-          geminiResponse = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/${geminiModelId}:generateContent?key=${currentKey}`,
-            {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-              },
-              body: JSON.stringify(requestBody),
-            }
-          );
-
-          if (geminiResponse.ok) {
-            success = true;
-            break;
-          }
-
-          lastStatus = geminiResponse.status;
-          lastErrorText = await geminiResponse.text();
-          console.error(`Gemini API key ${i + 1} failed with status ${lastStatus}:`, lastErrorText);
-        } catch (fetchError: any) {
-          console.error(`Fetch error with key ${i + 1}:`, fetchError.message);
-          lastErrorText = fetchError.message;
-          lastStatus = 500;
-        }
-      }
-
-      if (!success || !geminiResponse) {
-        const isQuota = lastStatus === 429 ||
-                        lastErrorText.toLowerCase().includes('quota') ||
-                        lastErrorText.toLowerCase().includes('exhausted') ||
-                        lastErrorText.toLowerCase().includes('rate limit') ||
-                        lastErrorText.toLowerCase().includes('too many requests') ||
-                        lastErrorText.toLowerCase().includes('limit reached') ||
-                        lastErrorText.toLowerCase().includes('key expired') ||
-                        lastErrorText.toLowerCase().includes('invalid');
-
-        if (isQuota) {
-          return NextResponse.json(
-            {
-              error: 'Your daily usage limit has been reached. Please come back tomorrow.',
-              details: `All Gemini API keys exhausted. Last error (${lastStatus}): ${lastErrorText}`,
-            },
-            { status: 429 }
-          );
-        }
-
-        throw new Error(`Gemini API error (${lastStatus}): ${lastErrorText}`);
-      }
-
-      const data = await geminiResponse.json();
-
-      if (!data.candidates || !data.candidates[0]?.content?.parts?.[0]?.text) {
-        console.error('Invalid Gemini response:', data);
-        throw new Error('Invalid response from Gemini API');
-      }
-
-      const responseText = data.candidates[0].content.parts[0].text;
-
-      return NextResponse.json({
-        message: {
-          role: 'assistant',
-          content: responseText,
-          tokens: Math.ceil(responseText.length / 4),
-        },
-        usage: {
-          promptTokens: Math.ceil(prompt.length / 4),
-          completionTokens: Math.ceil(responseText.length / 4),
-          totalTokens: Math.ceil((prompt.length + responseText.length) / 4),
-        },
-      });
-    } catch (apiError: any) {
-      console.error('Gemini API error:', apiError.message);
-      
-      const isQuota = apiError.message?.toLowerCase().includes('quota') ||
-                      apiError.message?.toLowerCase().includes('exhausted') ||
-                      apiError.message?.toLowerCase().includes('rate limit') ||
-                      apiError.message?.toLowerCase().includes('too many requests') ||
-                      apiError.message?.toLowerCase().includes('limit reached') ||
-                      apiError.message?.toLowerCase().includes('429');
-
-      return NextResponse.json(
-        {
-          error: isQuota
-            ? 'Your daily usage limit has been reached. Please come back tomorrow.'
-            : (apiError.message || 'Failed to get response from Gemini API'),
-          details: apiError.message,
-        },
-        { status: isQuota ? 429 : 500 }
-      );
+    if (!data.candidates || !data.candidates[0]?.content?.parts?.[0]?.text) {
+      console.error('Invalid Gemini response structure:', data);
+      throw new Error('Invalid response from Gemini API');
     }
-  } catch (error) {
+
+    const responseText = data.candidates[0].content.parts[0].text;
+    const estimatedPromptLength = messages.reduce((acc: number, m: any) => acc + (m.content?.length || 0), 0) + systemPrompt.length;
+    const promptTokens = Math.ceil(estimatedPromptLength / 4);
+    const completionTokens = Math.ceil(responseText.length / 4);
+
+    return NextResponse.json({
+      message: {
+        role: 'assistant',
+        content: responseText,
+        tokens: completionTokens,
+      },
+      usage: {
+        promptTokens,
+        completionTokens,
+        totalTokens: promptTokens + completionTokens,
+      },
+    });
+
+  } catch (error: any) {
     console.error('Chat API error:', error);
+    const isQuota = error.status === 429 || error.message?.toLowerCase().includes('quota') || error.message?.toLowerCase().includes('429');
+    
     return NextResponse.json(
-      { error: 'Failed to process chat request' },
-      { status: 500 }
+      {
+        error: isQuota
+          ? 'Your daily usage limit has been reached. Please come back tomorrow.'
+          : (error.message || 'Failed to process chat request'),
+        details: error.details || error.message,
+      },
+      { status: isQuota ? 429 : 500 }
     );
   }
 }

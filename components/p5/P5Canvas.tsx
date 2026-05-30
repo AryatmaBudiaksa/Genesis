@@ -115,7 +115,7 @@ const P5Canvas: React.FC<P5CanvasProps> = ({ code, width = 400, height = 400 }) 
         srcDoc={htmlContent}
         className="w-full flex-1 border-0 rounded-lg bg-gray-900"
         style={{ minHeight: `${height}px` }}
-        sandbox="allow-scripts allow-same-origin"
+        sandbox="allow-scripts"
         title="p5.js Canvas"
       />
     </div>

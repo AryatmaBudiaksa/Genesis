@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { API_CONFIG, IMAGE_ANALYSIS_MODELS, getGeminiApiKeys } from '@/config/constants';
+import { API_CONFIG, IMAGE_ANALYSIS_MODELS } from '@/config/constants';
+import { callGeminiWithRotation } from '@/lib/gemini-client';
 
 export async function POST(request: NextRequest) {
   try {
@@ -43,6 +44,15 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         { error: 'OpenRouter API key not configured' },
         { status: 500 }
+      );
+    }
+
+    // Validate URL to prevent SSRF
+    const { isSafeUrl } = await import('@/lib/ssrf-guard');
+    if (!(await isSafeUrl(imageUrl))) {
+      return NextResponse.json(
+        { error: 'Unsafe or invalid image URL provided' },
+        { status: 400 }
       );
     }
 
@@ -288,65 +298,7 @@ Analisis gambar dengan cermat dan berikan jawaban yang komprehensif.` :
         },
       };
 
-      const apiKeys = getGeminiApiKeys();
-      if (apiKeys.length === 0) {
-        throw new Error('Gemini API key not configured');
-      }
-
-      let geminiResponse: any = null;
-      let lastErrorText = '';
-      let lastStatus = 500;
-      let success = false;
-
-      for (let i = 0; i < apiKeys.length; i++) {
-        const currentKey = apiKeys[i];
-        console.log(`Attempting Gemini Vision request with key ${i + 1}/${apiKeys.length}...`);
-        try {
-          geminiResponse = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/${selectedModel.modelId}:generateContent?key=${currentKey}`,
-            {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-              },
-              body: JSON.stringify(requestBody),
-            }
-          );
-
-          if (geminiResponse.ok) {
-            success = true;
-            break;
-          }
-
-          lastStatus = geminiResponse.status;
-          lastErrorText = await geminiResponse.text();
-          console.error(`Gemini Vision key ${i + 1} failed with status ${lastStatus}:`, lastErrorText);
-        } catch (fetchError: any) {
-          console.error(`Fetch error with key ${i + 1}:`, fetchError.message);
-          lastErrorText = fetchError.message;
-          lastStatus = 500;
-        }
-      }
-
-      if (!success || !geminiResponse) {
-        const isQuota = lastStatus === 429 ||
-                        lastErrorText.toLowerCase().includes('quota') ||
-                        lastErrorText.toLowerCase().includes('exhausted') ||
-                        lastErrorText.toLowerCase().includes('rate limit') ||
-                        lastErrorText.toLowerCase().includes('too many requests') ||
-                        lastErrorText.toLowerCase().includes('limit reached') ||
-                        lastErrorText.toLowerCase().includes('key expired') ||
-                        lastErrorText.toLowerCase().includes('invalid');
-
-        if (isQuota) {
-          throw new Error('Your daily usage limit has been reached. Please come back tomorrow.');
-        }
-
-        throw new Error(`Gemini API error (${lastStatus}): ${lastErrorText}`);
-      }
-
-      const data = await geminiResponse.json();
-      // console.log('Gemini Native response:', JSON.stringify(data, null, 2));
+      const data = await callGeminiWithRotation(selectedModel.modelId, requestBody);
 
       if (!data.candidates || !data.candidates[0]?.content?.parts?.[0]?.text) {
         console.error('Invalid Gemini response structure:', data);

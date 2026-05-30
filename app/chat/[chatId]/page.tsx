@@ -253,6 +253,8 @@ export default function ChatPage() {
     const messageIndex = currentChat.messages.findIndex(m => m.id === messageId);
     if (messageIndex === -1) return;
 
+    // Simpan images SEBELUM store diubah
+    const images = currentChat.messages[messageIndex].images;
     updateMessage(chatId, messageId, content);
     
     const nextMessageIndex = messageIndex + 1;
@@ -263,12 +265,8 @@ export default function ChatPage() {
 
     success('Message edited', 'Regenerating response...');
 
-    await new Promise(resolve => setTimeout(resolve, 100));
-
-    const editedMessage = currentChat.messages.find(m => m.id === messageId);
-    if (editedMessage) {
-      await handleSendMessage(content, editedMessage.images, true);
-    }
+    // Langsung panggil — tidak perlu timeout
+    await handleSendMessage(content, images, true);
   };
 
   const handleDeleteMessage = (messageId: string) => {

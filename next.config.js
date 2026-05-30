@@ -4,7 +4,15 @@ const nextConfig = {
     remotePatterns: [
       {
         protocol: 'https',
-        hostname: '**',
+        hostname: 'thumbsnap.com',
+      },
+      {
+        protocol: 'https',
+        hostname: '*.thumbsnap.com',
+      },
+      {
+        protocol: 'https',
+        hostname: 'qu.ax',
       },
     ],
   },

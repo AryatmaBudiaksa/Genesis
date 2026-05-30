@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import { MessageSquare, Package, Plus, Menu, X, Send, Image, Film, Layout, Code, Wand2, Play, RefreshCw, GitCompare, Trash2, Pencil, Check, Clock, BarChart3, Network, PieChart, Shapes, GitFork, Settings, User, ChevronDown, Sparkles, Maximize2, Minimize2, Copy, Download, MoreHorizontal, FileCode2, Eye, ThumbsUp, ThumbsDown, RotateCw, Bot, Images, PanelLeft, PanelRight, FolderOpen, SquarePen, Search, ChevronLeft, ChevronRight } from 'lucide-react';
+import { MessageSquare, Package, Plus, Menu, X, Send, Image, Film, Layout, Code, Wand2, Play, RefreshCw, GitCompare, Trash2, Pencil, Check, Clock, BarChart3, Network, PieChart, Shapes, GitFork, Settings, User, ChevronDown, Sparkles, Maximize2, Minimize2, Copy, Download, MoreHorizontal, FileCode2, Eye, ThumbsUp, ThumbsDown, RotateCw, Bot, Images, PanelLeft, PanelRight, FolderOpen, SquarePen, Search, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import ReactMarkdown from 'react-markdown';
 import { useChatStore } from '@/lib/store/chat-store';
@@ -15,17 +15,7 @@ const SVGCanvas = dynamic(() => import('@/components/svg/SVGCanvas'), { ssr: fal
 const MermaidCanvas = dynamic(() => import('@/components/mermaid/MermaidCanvas'), { ssr: false });
 const CodeDiff = dynamic(() => import('@/components/p5/CodeDiff'), { ssr: false });
 
-// Types
-type RendererType = 'p5' | 'd3' | 'svg' | 'mermaid';
-
-interface Artifact {
-  id: string;
-  chatId: string;
-  chatTitle: string;
-  code: string;
-  renderer: RendererType;
-  createdAt: Date;
-}
+import { RendererType, Artifact } from '@/types';
 
 // Helper function to extract code and detect renderer from AI response
 const extractCode = (content: string): { code: string; renderer: RendererType } | null => {
@@ -47,23 +37,7 @@ const extractCode = (content: string): { code: string; renderer: RendererType } 
   return { code, renderer: 'p5' };
 };
 
-// Helper to load artifacts from localStorage
-const loadArtifacts = (): Artifact[] => {
-  if (typeof window === 'undefined') return [];
-  try {
-    const stored = localStorage.getItem('genesis-artifacts');
-    if (stored) {
-      const parsed = JSON.parse(stored);
-      return parsed.map((a: any) => ({ ...a, createdAt: new Date(a.createdAt) }));
-    }
-  } catch {}
-  return [];
-};
-
-const saveArtifacts = (artifacts: Artifact[]) => {
-  if (typeof window === 'undefined') return;
-  localStorage.setItem('genesis-artifacts', JSON.stringify(artifacts));
-};
+// Artifact helper functions removed as state is now managed directly by Zustand ChatStore
 
 const getRelativeTimeString = (dateInput: Date | string) => {
   const date = new Date(dateInput);
@@ -84,6 +58,7 @@ const getRelativeTimeString = (dateInput: Date | string) => {
 };
 
 const GenesisApp = () => {
+  const chatStore = useChatStore();
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [greeting, setGreeting] = useState('Welcome back');
@@ -100,10 +75,10 @@ const GenesisApp = () => {
   const [copied, setCopied] = useState(false);
   const [previousCode, setPreviousCode] = useState<string>('');
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
-  const [artifacts, setArtifacts] = useState<Artifact[]>([]);
   const [renamingChatId, setRenamingChatId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState('');
   const [hydrated, setHydrated] = useState(false);
+  const artifacts = hydrated ? chatStore.artifacts : [];
   const [chatSearchQuery, setChatSearchQuery] = useState('');
   const [isMultiSelectChats, setIsMultiSelectChats] = useState(false);
   const [selectedChatIds, setSelectedChatIds] = useState<string[]>([]);
@@ -127,6 +102,7 @@ const GenesisApp = () => {
   const [showMobileChatInput, setShowMobileChatInput] = useState(false);
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
   const [editingMessageText, setEditingMessageText] = useState<string>('');
+  const [regeneratingId, setRegeneratingId] = useState<string | null>(null);
 
   // Helper to extract all versions from current messages
   const getVersionsFromMessages = (msgs: { type: string; content: string }[]) => {
@@ -150,14 +126,39 @@ const GenesisApp = () => {
 
   useEffect(() => {
     const extractedVersions = getVersionsFromMessages(messages);
-    setCodeVersions(extractedVersions);
-    if (extractedVersions.length > 0) {
-      setActiveVersionNumber(prev => {
-        if (prev !== null && extractedVersions.some(v => v.versionNumber === prev)) {
-          return prev;
+    
+    // Check if the number of versions changed
+    const versionCountChanged = extractedVersions.length !== codeVersions.length;
+    
+    // Check if any specific version's code changed (e.g., via pagination or inline edit)
+    let changedVersionNumber: number | null = null;
+    if (extractedVersions.length === codeVersions.length) {
+      for (let i = 0; i < extractedVersions.length; i++) {
+        if (!codeVersions[i] || extractedVersions[i].code !== codeVersions[i].code) {
+          changedVersionNumber = extractedVersions[i].versionNumber;
+          break;
         }
-        return extractedVersions[extractedVersions.length - 1].versionNumber;
-      });
+      }
+    }
+
+    setCodeVersions(extractedVersions);
+
+    if (extractedVersions.length > 0) {
+      if (versionCountChanged) {
+        // Automatically switch to the latest version when a new version is added or removed
+        setActiveVersionNumber(extractedVersions[extractedVersions.length - 1].versionNumber);
+      } else if (changedVersionNumber !== null) {
+        // If a specific version was updated, select that version
+        setActiveVersionNumber(changedVersionNumber);
+      } else {
+        // Otherwise, keep the current active version if it still exists
+        setActiveVersionNumber(prev => {
+          if (prev !== null && extractedVersions.some(v => v.versionNumber === prev)) {
+            return prev;
+          }
+          return extractedVersions[extractedVersions.length - 1].versionNumber;
+        });
+      }
     } else {
       setActiveVersionNumber(null);
     }
@@ -178,8 +179,7 @@ const GenesisApp = () => {
     }
   }, [activeVersionNumber, codeVersions]);
 
-  // Zustand store
-  const chatStore = useChatStore();
+
 
   // Set greeting based on time of day
   useEffect(() => {
@@ -206,10 +206,37 @@ const GenesisApp = () => {
     }
   }, [showArtifact, isMobile]);
 
-  // Hydration guard + seed dummy data on first load
+  // Hydration guard + seed dummy data on first load + migrate old artifacts
   useEffect(() => {
     setHydrated(true);
-    setArtifacts(loadArtifacts());
+
+    // Migrate old artifacts if they exist
+    if (typeof window !== 'undefined') {
+      try {
+        const oldStored = localStorage.getItem('genesis-artifacts');
+        if (oldStored) {
+          const parsed = JSON.parse(oldStored);
+          if (parsed && parsed.length > 0) {
+            parsed.forEach((art: any) => {
+              const exists = chatStore.artifacts.some(
+                a => a.chatId === art.chatId && a.renderer === art.renderer
+              );
+              if (!exists) {
+                chatStore.addArtifact({
+                  chatId: art.chatId,
+                  chatTitle: art.chatTitle,
+                  code: art.code,
+                  renderer: art.renderer,
+                });
+              }
+            });
+          }
+          localStorage.removeItem('genesis-artifacts');
+        }
+      } catch (err) {
+        console.error('Failed to migrate artifacts:', err);
+      }
+    }
 
     // Seed dummy chats if store is empty
     if (chatStore.chats.length === 0) {
@@ -258,8 +285,6 @@ const GenesisApp = () => {
         },
       ];
 
-      const dummyArtifacts: Artifact[] = [];
-
       dummyChats.forEach((dc) => {
         const chatId = chatStore.createChat(dc.title);
         chatStore.addMessage(chatId, { role: 'user', content: dc.userMsg, tokens: Math.ceil(dc.userMsg.length / 4) });
@@ -270,18 +295,13 @@ const GenesisApp = () => {
                                       dc.code.startsWith('// renderer: svg') ? 'svg' : 
                                       dc.code.startsWith('// renderer: mermaid') ? 'mermaid' : 'p5';
 
-        dummyArtifacts.push({
-          id: Date.now().toString() + chatId,
+        chatStore.addArtifact({
           chatId,
           chatTitle: dc.title,
           code: dc.code,
           renderer,
-          createdAt: new Date(Date.now() - dc.ago),
         });
       });
-
-      setArtifacts(dummyArtifacts);
-      saveArtifacts(dummyArtifacts);
     }
   }, []);
 
@@ -309,30 +329,15 @@ const GenesisApp = () => {
   ];
 
   const addArtifact = (chatId: string, chatTitle: string, code: string, renderer: RendererType = 'p5') => {
-    const newArtifact: Artifact = {
-      id: Date.now().toString(),
+    const existing = chatStore.artifacts.find(a => a.chatId === chatId && a.renderer === renderer);
+    if (existing) {
+      chatStore.deleteArtifact(existing.id);
+    }
+    chatStore.addArtifact({
       chatId,
       chatTitle,
       code,
       renderer,
-      createdAt: new Date(),
-    };
-    
-    setArtifacts(prevArtifacts => {
-      const existingIndex = prevArtifacts.findIndex(a => a.chatId === chatId && a.renderer === renderer);
-      let updated: Artifact[];
-      if (existingIndex !== -1) {
-        const updatedArtifact = {
-          ...prevArtifacts[existingIndex],
-          code,
-          createdAt: new Date(),
-        };
-        updated = [updatedArtifact, ...prevArtifacts.filter((_, idx) => idx !== existingIndex)];
-      } else {
-        updated = [newArtifact, ...prevArtifacts];
-      }
-      saveArtifacts(updated);
-      return updated;
     });
   };
 
@@ -470,12 +475,14 @@ const GenesisApp = () => {
     // Update message in store
     chatStore.updateMessage(activeChatId, messageId, editingMessageText);
     
-    // Remove next assistant message if it exists
+    // Simpan ID SEBELUM mutasi apapun
     const chat = chatStore.chats.find(c => c.id === activeChatId);
+    let assistantMessageId = '';
     if (chat) {
-      const nextIndex = index + 1;
-      if (nextIndex < chat.messages.length && chat.messages[nextIndex].role === 'assistant') {
-        chatStore.deleteMessage(activeChatId, chat.messages[nextIndex].id);
+      const nextIdx = index + 1;
+      if (nextIdx < chat.messages.length && chat.messages[nextIdx].role === 'assistant') {
+        assistantMessageId = chat.messages[nextIdx].id;
+        // TIDAK dihapus — akan diupdate
       }
     }
     
@@ -494,32 +501,41 @@ const GenesisApp = () => {
         content: msg.content,
       }));
 
+      const hasCodeContext = history.some(m => m.content.includes('// renderer:'));
       const response = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           messages: history,
           model: updatedChat.modelConfig.model || 'gemini-3-flash',
-          currentCode: editableCode || '',
+          currentCode: hasCodeContext ? (editableCode || '') : '',
         }),
       });
 
       const data = await response.json();
       if (data.error) {
         const errContent = `Error: ${data.error}`;
-        chatStore.addMessage(activeChatId, {
-          role: 'assistant',
-          content: errContent,
-          tokens: 10,
-        });
+        if (assistantMessageId) {
+          chatStore.updateMessage(activeChatId, assistantMessageId, errContent);
+        } else {
+          chatStore.addMessage(activeChatId, {
+            role: 'assistant',
+            content: errContent,
+            tokens: 10,
+          });
+        }
         syncMessagesFromStore(activeChatId);
       } else {
         const aiContent = data.message?.content || 'No response received';
-        chatStore.addMessage(activeChatId, {
-          role: 'assistant',
-          content: aiContent,
-          tokens: Math.ceil(aiContent.length / 4),
-        });
+        if (assistantMessageId) {
+          chatStore.updateMessage(activeChatId, assistantMessageId, aiContent);
+        } else {
+          chatStore.addMessage(activeChatId, {
+            role: 'assistant',
+            content: aiContent,
+            tokens: Math.ceil(aiContent.length / 4),
+          });
+        }
         
         syncMessagesFromStore(activeChatId);
 
@@ -537,11 +553,15 @@ const GenesisApp = () => {
       }
     } catch (err) {
       const errMsg = 'Failed to connect to AI service. Please try again.';
-      chatStore.addMessage(activeChatId, {
-        role: 'assistant',
-        content: errMsg,
-        tokens: 10,
-      });
+      if (assistantMessageId) {
+        chatStore.updateMessage(activeChatId, assistantMessageId, errMsg);
+      } else {
+        chatStore.addMessage(activeChatId, {
+          role: 'assistant',
+          content: errMsg,
+          tokens: 10,
+        });
+      }
       syncMessagesFromStore(activeChatId);
     } finally {
       setIsLoading(false);
@@ -576,6 +596,7 @@ const GenesisApp = () => {
     if (userMessageIndex < 0) return;
     const userMessage = chat.messages[userMessageIndex];
 
+    setRegeneratingId(messageId);
     setIsLoading(true);
     
     // Build context up to userMessageIndex
@@ -588,13 +609,14 @@ const GenesisApp = () => {
     const modelToUse = newModel || chatModel || 'gemini-3-flash';
 
     try {
+      const hasCodeContext = history.some(m => m.content.includes('// renderer:'));
       const response = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           messages: history,
           model: modelToUse,
-          currentCode: editableCode || '',
+          currentCode: hasCodeContext ? (editableCode || '') : '',
         }),
       });
 
@@ -656,6 +678,7 @@ const GenesisApp = () => {
       syncMessagesFromStore(activeChatId);
     } finally {
       setIsLoading(false);
+      setRegeneratingId(null);
     }
   };
 
@@ -811,10 +834,6 @@ const GenesisApp = () => {
 
   const deleteChat = (chatId: string) => {
     chatStore.deleteChat(chatId);
-    // Remove related artifacts
-    const updated = artifacts.filter(a => a.chatId !== chatId);
-    setArtifacts(updated);
-    saveArtifacts(updated);
 
     if (activeChatId === chatId) {
       startNewChat();
@@ -848,9 +867,7 @@ const GenesisApp = () => {
   };
 
   const deleteArtifact = (artifactId: string) => {
-    const updated = artifacts.filter(a => a.id !== artifactId);
-    setArtifacts(updated);
-    saveArtifacts(updated);
+    chatStore.deleteArtifact(artifactId);
   };
 
   const sortedChats = hydrated
@@ -1952,7 +1969,7 @@ const GenesisApp = () => {
                                   
                                   {/* Tooltip content */}
                                   <div className={`absolute bottom-full mb-1 hidden group-hover/tooltip:block bg-gray-900 dark:bg-popover border border-slate-700 dark:border-white/10 text-white dark:text-popover-foreground text-[10px] rounded px-2 py-1 shadow-md whitespace-nowrap z-50 ${isUser ? 'right-0' : 'left-0'}`}>
-                                    {new Date(storeMessage?.timestamp || new Date()).toLocaleDateString('id-ID', { dateStyle: 'medium' })}, {new Date(storeMessage?.timestamp || new Date()).toLocaleTimeString('id-ID', { timeStyle: 'short' }).replace('.', ':')} — {isUser ? 'saya' : 'asisten'}
+                                    {new Date(storeMessage?.timestamp || new Date()).toLocaleDateString('en-US', { dateStyle: 'medium' })}, {new Date(storeMessage?.timestamp || new Date()).toLocaleTimeString('en-US', { timeStyle: 'short' })} — {isUser ? 'you' : 'assistant'}
                                   </div>
                                 </div>
 
@@ -2021,11 +2038,16 @@ const GenesisApp = () => {
                                 )}
                                 {storeMessage && (
                                   <button 
+                                    disabled={isLoading}
                                     onClick={() => handleRegenerateMessage(storeMessage.id)}
-                                    className="hover:text-[#1a6adf] dark:hover:text-white transition-colors cursor-pointer"
+                                    className="hover:text-[#1a6adf] dark:hover:text-white transition-colors cursor-pointer disabled:opacity-50"
                                     title="Retry generation"
                                   >
-                                    <RotateCw size={11} />
+                                    {regeneratingId === storeMessage.id ? (
+                                      <Loader2 className="animate-spin" size={11} />
+                                    ) : (
+                                      <RotateCw size={11} />
+                                    )}
                                   </button>
                                 )}
                               </div>
@@ -2103,7 +2125,7 @@ const GenesisApp = () => {
           {showArtifact && (
             <div className={`${isArtifactFullscreen ? 'w-full' : 'w-1/2'} flex flex-col transition-all duration-300 z-10 preview-panel-container`}>
               {/* Premium Claude-style Toolbar */}
-              <div className="flex flex-col bg-transparent backdrop-blur-md">
+              <div className="flex flex-col bg-transparent backdrop-blur-md relative z-20">
                 {/* Row 1: Header */}
                 <div className="border-b border-[#1e468c]/10 dark:border-white/10 p-4 flex items-center justify-between flex-shrink-0 bg-transparent select-none">
                   {/* Left: Active File Tab */}
@@ -2194,7 +2216,7 @@ const GenesisApp = () => {
                             className="fixed inset-0 z-30" 
                             onClick={() => setIsVersionDropdownOpen(false)}
                           />
-                          <div className="absolute bottom-full left-0 mt-1 w-48 bg-white dark:bg-[#151121] border border-gray-200 dark:border-white/10 rounded-lg shadow-lg py-1.5 z-40 max-h-60 overflow-y-auto animate-fade-in text-gray-900 dark:text-white">
+                          <div className="absolute top-full left-0 mt-1 w-48 bg-white dark:bg-[#151121] border border-gray-200 dark:border-white/10 rounded-lg shadow-lg py-1.5 z-40 max-h-60 overflow-y-auto animate-fade-in text-gray-900 dark:text-white">
                             <div className="px-3 py-1 text-[10px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider border-b border-gray-100 dark:border-white/5 mb-1 select-none">
                               Version History
                             </div>

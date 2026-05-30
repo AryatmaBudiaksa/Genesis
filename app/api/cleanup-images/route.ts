@@ -1,10 +1,26 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { readdir, unlink, stat } from 'fs/promises';
 import { existsSync } from 'fs';
 import path from 'path';
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
+    // Authenticate the request
+    const authHeader = request.headers.get('authorization');
+    const url = new URL(request.url);
+    const queryToken = url.searchParams.get('token');
+    
+    const cronToken = process.env.CRON_TOKEN || 'local-fallback-cleanup-token';
+    const isAuthorized = 
+      (authHeader === `Bearer ${cronToken}`) || 
+      (queryToken === cronToken);
+
+    if (!isAuthorized) {
+      return NextResponse.json(
+        { error: 'Unauthorized. Provide a valid Bearer token or token query parameter.' },
+        { status: 401 }
+      );
+    }
     const tempDir = path.join(process.cwd(), 'public', 'temp');
 
     if (!existsSync(tempDir)) {

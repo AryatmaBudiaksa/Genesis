@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getGeminiApiKeys } from '@/config/constants';
+import { callGeminiWithRotation } from '@/lib/gemini-client';
 
 export async function POST(request: NextRequest) {
   try {
@@ -33,6 +33,15 @@ export async function POST(request: NextRequest) {
     const fullPrompt = conversationContext 
       ? `${conversationContext}Current question: ${userQuestion}`
       : userQuestion;
+
+    // Validate URL to prevent SSRF
+    const { isSafeUrl } = await import('@/lib/ssrf-guard');
+    if (!(await isSafeUrl(imageUrl))) {
+      return NextResponse.json(
+        { error: 'Unsafe or invalid image URL provided' },
+        { status: 400 }
+      );
+    }
 
     // Fetch the image and convert to base64
     let base64Image = '';
@@ -77,49 +86,8 @@ export async function POST(request: NextRequest) {
       },
     };
 
-    const apiKeys = getGeminiApiKeys();
-    if (apiKeys.length === 0) {
-      throw new Error('Gemini API key not configured');
-    }
-
-    let geminiResponse: any = null;
-    let lastErrorText = '';
-    let lastStatus = 500;
-    let success = false;
     const modelId = 'gemini-2.0-flash-exp';
-
-    for (let i = 0; i < apiKeys.length; i++) {
-      const currentKey = apiKeys[i];
-      try {
-        geminiResponse = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent?key=${currentKey}`,
-          {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify(requestBody),
-          }
-        );
-
-        if (geminiResponse.ok) {
-          success = true;
-          break;
-        }
-
-        lastStatus = geminiResponse.status;
-        lastErrorText = await geminiResponse.text();
-      } catch (fetchError: any) {
-        lastErrorText = fetchError.message;
-        lastStatus = 500;
-      }
-    }
-
-    if (!success || !geminiResponse) {
-      throw new Error(`Gemini API error (${lastStatus}): ${lastErrorText}`);
-    }
-
-    const data = await geminiResponse.json();
+    const data = await callGeminiWithRotation(modelId, requestBody);
 
     if (!data.candidates || !data.candidates[0]?.content?.parts?.[0]?.text) {
       throw new Error('Invalid response from Gemini API');

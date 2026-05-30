@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { Chat, Message, ModelConfig, Project } from '@/types';
+import { Chat, Message, ModelConfig, Project, Artifact } from '@/types';
 import { DEFAULT_MODEL_CONFIG } from '@/config/constants';
 import { generateId } from '@/lib/utils';
 import { generateMessagesSummary, shouldUpdateSummary } from '@/lib/chat-summarizer';
@@ -9,6 +9,7 @@ interface ChatStore {
   chats: Chat[];
   currentChatId: string | null;
   projects: Project[];
+  artifacts: Artifact[];
   
   createChat: (title?: string) => string;
   deleteChat: (chatId: string) => void;
@@ -23,7 +24,6 @@ interface ChatStore {
   updateMessage: (chatId: string, messageId: string, content: string) => void;
   switchMessageVersion: (chatId: string, messageId: string, versionIdx: number) => void;
   deleteMessage: (chatId: string, messageId: string) => void;
-  regenerateMessage: (chatId: string, messageId: string) => void;
   updateChatSummary: (chatId: string) => void;
   
   createProject: (name: string, description?: string) => string;
@@ -35,6 +35,10 @@ interface ChatStore {
   
   searchChats: (query: string) => Chat[];
   
+  addArtifact: (artifact: Omit<Artifact, 'id' | 'createdAt'>) => void;
+  deleteArtifact: (artifactId: string) => void;
+  deleteArtifactsForChat: (chatId: string) => void;
+  
   clearAll: () => void;
 }
 
@@ -44,6 +48,7 @@ export const useChatStore = create<ChatStore>()(
       chats: [],
       currentChatId: null,
       projects: [],
+      artifacts: [],
 
       createChat: (title = 'New Chat') => {
         const newChat: Chat = {
@@ -73,6 +78,7 @@ export const useChatStore = create<ChatStore>()(
             ...p,
             chatIds: p.chatIds.filter((id: string) => id !== chatId),
           })),
+          artifacts: state.artifacts.filter((a: Artifact) => a.chatId !== chatId),
         }));
       },
 
@@ -80,6 +86,10 @@ export const useChatStore = create<ChatStore>()(
         set((state: ChatStore) => ({
           chats: state.chats.map((chat: Chat) =>
             chat.id === chatId ? { ...chat, title, updatedAt: new Date() } : chat
+          ),
+          // Update chatTitle on matching artifacts
+          artifacts: state.artifacts.map((a: Artifact) =>
+            a.chatId === chatId ? { ...a, chatTitle: title } : a
           ),
         }));
       },
@@ -92,6 +102,10 @@ export const useChatStore = create<ChatStore>()(
         set((state: ChatStore) => ({
           chats: state.chats.map((chat: Chat) =>
             chat.id === chatId ? { ...chat, title, updatedAt: new Date() } : chat
+          ),
+          // Update chatTitle on matching artifacts
+          artifacts: state.artifacts.map((a: Artifact) =>
+            a.chatId === chatId ? { ...a, chatTitle: title } : a
           ),
         }));
       },
@@ -256,10 +270,6 @@ export const useChatStore = create<ChatStore>()(
         }));
       },
 
-      regenerateMessage: (chatId: string, messageId: string) => {
-        console.log('Regenerating message:', chatId, messageId);
-      },
-
       createProject: (name: string, description = '') => {
         const id = generateId();
         const newProject: Project = {
@@ -338,8 +348,31 @@ export const useChatStore = create<ChatStore>()(
         );
       },
 
+      addArtifact: (artifact: Omit<Artifact, 'id' | 'createdAt'>) => {
+        const newArtifact: Artifact = {
+          ...artifact,
+          id: generateId(),
+          createdAt: new Date(),
+        };
+        set((state: ChatStore) => ({
+          artifacts: [newArtifact, ...state.artifacts],
+        }));
+      },
+
+      deleteArtifact: (artifactId: string) => {
+        set((state: ChatStore) => ({
+          artifacts: state.artifacts.filter((a: Artifact) => a.id !== artifactId),
+        }));
+      },
+
+      deleteArtifactsForChat: (chatId: string) => {
+        set((state: ChatStore) => ({
+          artifacts: state.artifacts.filter((a: Artifact) => a.chatId !== chatId),
+        }));
+      },
+
       clearAll: () => {
-        set({ chats: [], currentChatId: null, projects: [] });
+        set({ chats: [], currentChatId: null, projects: [], artifacts: [] });
       },
     }),
     {
@@ -358,6 +391,10 @@ export const useChatStore = create<ChatStore>()(
         projects: state.projects.map((p: Project) => ({
           ...p,
           createdAt: p.createdAt instanceof Date ? p.createdAt.toISOString() : p.createdAt,
+        })),
+        artifacts: state.artifacts.map((a: Artifact) => ({
+          ...a,
+          createdAt: a.createdAt instanceof Date ? a.createdAt.toISOString() : a.createdAt,
         })),
       }),
       merge: (persistedState: any, currentState: any) => {
@@ -386,12 +423,19 @@ export const useChatStore = create<ChatStore>()(
           chatIds: p.chatIds || [],
           createdAt: new Date(p.createdAt),
         }));
+
+        // Parse artifacts
+        const artifacts = (persistedState.artifacts || []).map((a: any) => ({
+          ...a,
+          createdAt: new Date(a.createdAt),
+        }));
         
         return {
           ...currentState,
           ...persistedState,
           chats,
           projects,
+          artifacts,
         };
       },
     }
