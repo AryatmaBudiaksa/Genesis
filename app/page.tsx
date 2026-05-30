@@ -16,26 +16,7 @@ const MermaidCanvas = dynamic(() => import('@/components/mermaid/MermaidCanvas')
 const CodeDiff = dynamic(() => import('@/components/p5/CodeDiff'), { ssr: false });
 
 import { RendererType, Artifact } from '@/types';
-
-// Helper function to extract code and detect renderer from AI response
-const extractCode = (content: string): { code: string; renderer: RendererType } | null => {
-  const codeBlockRegex = /```(?:javascript|js)\n([\s\S]*?)```/;
-  const match = content.match(codeBlockRegex);
-  if (!match) return null;
-
-  const code = match[1].trim();
-  // Detect renderer from comment on first line
-  if (code.startsWith('// renderer: d3')) {
-    return { code, renderer: 'd3' };
-  }
-  if (code.startsWith('// renderer: svg')) {
-    return { code, renderer: 'svg' };
-  }
-  if (code.startsWith('// renderer: mermaid')) {
-    return { code, renderer: 'mermaid' };
-  }
-  return { code, renderer: 'p5' };
-};
+import { extractCode } from '@/lib/extract-code';
 
 // Artifact helper functions removed as state is now managed directly by Zustand ChatStore
 
