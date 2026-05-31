@@ -1,13 +1,14 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import { MessageSquare, Package, Plus, Menu, X, Send, Image, Film, Layout, Code, Wand2, Play, RefreshCw, GitCompare, Trash2, Pencil, Check, Clock, BarChart3, Network, PieChart, Shapes, GitFork, Settings, User, ChevronDown, Sparkles, Maximize2, Minimize2, Copy, Download, MoreHorizontal, FileCode2, Eye, ThumbsUp, ThumbsDown, RotateCw, Bot, Images, PanelLeft, PanelRight, FolderOpen, SquarePen, Search, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
+import { MessageSquare, Package, Plus, Menu, X, Send, Image, Film, Layout, Code, Wand2, Play, RefreshCw, GitCompare, Trash2, Pencil, Check, Clock, BarChart3, Network, PieChart, Shapes, GitFork, Settings, User, ChevronDown, Sparkles, Maximize2, Minimize2, Copy, Download, MoreHorizontal, FileCode2, Eye, ThumbsUp, ThumbsDown, RotateCw, Bot, Images, PanelLeft, PanelRight, FolderOpen, SquarePen, Search, ChevronLeft, ChevronRight, Loader2, Paperclip } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import ReactMarkdown from 'react-markdown';
 import { useChatStore } from '@/lib/store/chat-store';
 import { formatDate, formatMessageTimestamp } from '@/lib/utils';
 import { SettingsModal } from '@/components/settings/SettingsModal';
-import { API_CONFIG } from '@/config/constants';
+import { API_CONFIG, AI_MODELS, FILE_UPLOAD_CONFIG } from '@/config/constants';
+import { AIModel, ImageAttachment } from '@/types';
 
 const P5Canvas = dynamic(() => import('@/components/p5/P5Canvas'), { ssr: false });
 const D3Canvas = dynamic(() => import('@/components/d3/D3Canvas'), { ssr: false });
@@ -44,7 +45,7 @@ const GenesisApp = () => {
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [greeting, setGreeting] = useState('Welcome back');
   const [currentView, setCurrentView] = useState('home');
-  const [messages, setMessages] = useState<{ type: string; content: string }[]>([]);
+  const [messages, setMessages] = useState<{ type: string; content: string; images?: string[] }[]>([]);
   const [inputMessage, setInputMessage] = useState('');
   const [activeTab, setActiveTab] = useState('preview');
   const [p5Code, setP5Code] = useState<string>('');
@@ -85,8 +86,18 @@ const GenesisApp = () => {
   const [editingMessageText, setEditingMessageText] = useState<string>('');
   const [regeneratingId, setRegeneratingId] = useState<string | null>(null);
 
+  // States for model selection
+  const [selectedModel, setSelectedModel] = useState<AIModel>('gemini-3-flash');
+  const [isModelDropdownOpen, setIsModelDropdownOpen] = useState(false);
+  const modelDropdownRef = useRef<HTMLDivElement>(null);
+
+  // States for file upload
+  const [attachedImages, setAttachedImages] = useState<ImageAttachment[]>([]);
+  const [isUploading, setIsUploading] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
   // Helper to extract all versions from current messages
-  const getVersionsFromMessages = (msgs: { type: string; content: string }[]) => {
+  const getVersionsFromMessages = (msgs: { type: string; content: string; images?: string[] }[]) => {
     const list: { code: string; renderer: RendererType; messageIndex: number; versionNumber: number }[] = [];
     let versionCounter = 1;
     msgs.forEach((msg, idx) => {
@@ -322,14 +333,89 @@ const GenesisApp = () => {
     });
   };
 
+  // Close model dropdown on outside click
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (modelDropdownRef.current && !modelDropdownRef.current.contains(event.target as Node)) {
+        setIsModelDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  // File upload handler
+  const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+
+    const validFiles = files.filter((file) => {
+      if (!FILE_UPLOAD_CONFIG.acceptedTypes.includes(file.type)) {
+        alert(`${file.name} is not a supported image format`);
+        return false;
+      }
+      if (file.size > FILE_UPLOAD_CONFIG.maxSize) {
+        alert(`${file.name} exceeds the maximum size of 10MB`);
+        return false;
+      }
+      return true;
+    });
+
+    if (validFiles.length === 0) return;
+    if (attachedImages.length + validFiles.length > FILE_UPLOAD_CONFIG.maxFiles) {
+      alert(`You can only upload up to ${FILE_UPLOAD_CONFIG.maxFiles} images`);
+      return;
+    }
+
+    setIsUploading(true);
+
+    try {
+      const newImages: ImageAttachment[] = [];
+      for (const file of validFiles) {
+        // Always create local data URL first for instant preview
+        const dataUrl = await new Promise<string>((resolve) => {
+          const reader = new FileReader();
+          reader.onload = (ev) => resolve(ev.target?.result as string);
+          reader.readAsDataURL(file);
+        });
+
+        // Use data URL as both preview and url (for sending to Gemini as inlineData)
+        newImages.push({
+          id: `${Date.now()}-${Math.random()}`,
+          url: dataUrl,
+          name: file.name,
+          size: file.size,
+          type: file.type,
+          preview: dataUrl,
+        });
+      }
+      setAttachedImages(prev => [...prev, ...newImages]);
+    } finally {
+      setIsUploading(false);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
+    }
+  };
+
+  const removeAttachedImage = (imageId: string) => {
+    setAttachedImages(prev => prev.filter(img => img.id !== imageId));
+  };
+
   const handleSendMessage = async (customPrompt?: string) => {
     const messageToSend = customPrompt || inputMessage;
-    if (!messageToSend.trim()) return;
+    if (!messageToSend.trim() && attachedImages.length === 0) return;
 
+    // Keep user message as plain text (no base64 appended)
     const userMessage = messageToSend;
-    const newMessages = [...messages, { type: 'user', content: userMessage }];
+    const currentImages = [...attachedImages];
+
+    // Collect image preview URLs to show inline in chat
+    const imagePreviewUrls = currentImages.map(img => img.preview || img.url);
+
+    const newMessages = [...messages, { type: 'user', content: userMessage, images: imagePreviewUrls.length > 0 ? imagePreviewUrls : undefined }];
     setMessages(newMessages);
     setInputMessage('');
+    setAttachedImages([]);
     setIsLoading(true);
     setCurrentView('chat');
     setShowArtifact(false);
@@ -342,7 +428,7 @@ const GenesisApp = () => {
       if (activeProjectId) {
         chatStore.moveToProject(chatId, activeProjectId);
       }
-      chatStore.updateModelConfig(chatId, { model: 'gemini-3-flash' });
+      chatStore.updateModelConfig(chatId, { model: selectedModel });
       setActiveChatId(chatId);
     }
 
@@ -354,6 +440,20 @@ const GenesisApp = () => {
     });
 
     try {
+      // Build images array for API — extract base64 data from data URLs
+      const imagePayloads = currentImages.map(img => {
+        const url = img.url;
+        if (url.startsWith('data:')) {
+          // Extract mime type and base64 data from data URL
+          const match = url.match(/^data:(image\/\w+);base64,(.+)$/);
+          if (match) {
+            return { mimeType: match[1], base64: match[2] };
+          }
+        }
+        // For remote URLs, pass as-is
+        return { url };
+      });
+
       const response = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -362,8 +462,9 @@ const GenesisApp = () => {
             role: msg.type === 'user' ? 'user' : 'assistant',
             content: msg.content,
           })),
-          model: 'gemini-3-flash',
+          model: selectedModel,
           currentCode: editableCode || '',
+          images: imagePayloads.length > 0 ? imagePayloads : undefined,
         }),
       });
 
@@ -779,6 +880,8 @@ const GenesisApp = () => {
     setIsArtifactFullscreen(false);
     setCodeVersions([]);
     setActiveVersionNumber(null);
+    setSelectedModel('gemini-3-flash');
+    setAttachedImages([]);
     if (typeof window !== 'undefined' && window.innerWidth < 768) {
       setSidebarOpen(false);
     }
@@ -790,6 +893,11 @@ const GenesisApp = () => {
 
     setActiveChatId(chatId);
     setCurrentView('chat');
+
+    // Restore model selection from chat config
+    if (chat.modelConfig?.model) {
+      setSelectedModel(chat.modelConfig.model);
+    }
 
     // Rebuild messages from store
     const loadedMessages = chat.messages.map(msg => ({
@@ -857,6 +965,8 @@ const GenesisApp = () => {
 
   return (
     <div className="flex h-screen bg-white dark:bg-[#000000] text-gray-900 dark:text-white relative overflow-hidden transition-colors duration-300">
+      {/* Global hidden file input for image uploads */}
+      <input ref={fileInputRef} type="file" accept={FILE_UPLOAD_CONFIG.acceptedTypes.join(',')} multiple onChange={handleFileSelect} className="hidden" />
       {/* Animated fluid gradient background for light mode (Tahoe) */}
       <div className="absolute inset-0 z-0 opacity-100 dark:opacity-0 transition-opacity duration-700 pointer-events-none theme-tahoe-light" />
 
@@ -1395,6 +1505,19 @@ const GenesisApp = () => {
                   {/* Rich Input Card */}
                   <div className="w-full">
                     <div className="glass-panel rounded-2xl p-4 flex flex-col focus-within:border-[#1a6adf]/45 focus-within:shadow-[0_0_0_3px_rgba(26,106,223,0.10)] dark:focus-within:border-white/20 dark:focus-within:shadow-none transition-all duration-200 shadow-sm hover:shadow-md dark:shadow-black/20">
+                      {/* Attached Images Preview */}
+                      {attachedImages.length > 0 && (
+                        <div className="flex flex-wrap gap-3 mb-3">
+                          {attachedImages.map((img) => (
+                            <div key={img.id} className="relative group">
+                              <img src={img.preview || img.url} alt={img.name} className="h-32 max-w-[180px] object-cover rounded-xl border-2 border-gray-200/50 dark:border-white/10 shadow-sm" />
+                              <button onClick={() => removeAttachedImage(img.id)} className="absolute -top-2 -right-2 w-6 h-6 bg-gray-800/80 hover:bg-red-500 text-white rounded-full flex items-center justify-center shadow-lg transition-colors">
+                                <X className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                       <textarea
                         value={inputMessage}
                         onChange={(e) => setInputMessage(e.target.value)}
@@ -1410,18 +1533,46 @@ const GenesisApp = () => {
                       />
                       <div className="flex items-center justify-between mt-3 pt-2 border-t border-[#1e468c]/12 dark:border-white/5">
                         <div className="flex items-center gap-1.5">
-                          <button 
-                            className="w-8 h-8 rounded-lg flex items-center justify-center text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
-                            title="Attach Template"
+                          <button
+                            onClick={() => fileInputRef.current?.click()}
+                            disabled={isUploading || attachedImages.length >= FILE_UPLOAD_CONFIG.maxFiles}
+                            className="w-8 h-8 rounded-lg flex items-center justify-center text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-white/10 transition-colors cursor-pointer disabled:opacity-50"
+                            title="Attach image"
                           >
-                            <Plus size={16} />
+                            {isUploading ? <Loader2 size={16} className="animate-spin" /> : <Paperclip size={16} />}
                           </button>
+                          {attachedImages.length > 0 && (
+                            <span className="text-[10px] text-gray-400">{attachedImages.length}/{FILE_UPLOAD_CONFIG.maxFiles}</span>
+                          )}
                         </div>
                         <div className="flex items-center gap-2">
-                          <button className="flex items-center gap-1 bg-transparent hover:bg-[#1a6adf]/10 dark:hover:bg-white/10 rounded-lg py-1 px-2.5 text-xs text-gray-500 dark:text-gray-400 hover:text-[#0a1628] dark:hover:text-white transition-colors cursor-pointer font-medium">
-                            <span>Gemini 3 Flash</span>
-                            <ChevronDown size={12} className="stroke-[2]" />
-                          </button>
+                          <div ref={modelDropdownRef} className="relative">
+                            <button
+                              onClick={() => setIsModelDropdownOpen(!isModelDropdownOpen)}
+                              className="flex items-center gap-1 bg-transparent hover:bg-[#1a6adf]/10 dark:hover:bg-white/10 rounded-lg py-1 px-2.5 text-xs text-gray-500 dark:text-gray-400 hover:text-[#0a1628] dark:hover:text-white transition-colors cursor-pointer font-medium"
+                            >
+                              <span>{AI_MODELS[selectedModel]?.name || selectedModel}</span>
+                              <ChevronDown size={12} className={`stroke-[2] transition-transform ${isModelDropdownOpen ? 'rotate-180' : ''}`} />
+                            </button>
+                            {isModelDropdownOpen && (
+                              <div className="absolute bottom-full left-0 mb-2 w-56 bg-white dark:bg-[#151121] border border-gray-200 dark:border-white/10 rounded-xl shadow-xl py-1.5 z-50 animate-fade-in">
+                                <div className="px-3 py-1 text-[10px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider border-b border-gray-100 dark:border-white/5 mb-1">Select Model</div>
+                                {Object.entries(AI_MODELS).map(([key, model]) => (
+                                  <button
+                                    key={key}
+                                    onClick={() => { setSelectedModel(key as AIModel); setIsModelDropdownOpen(false); }}
+                                    className={`w-full text-left px-3 py-2 hover:bg-gray-100 dark:hover:bg-white/5 transition-colors flex items-center justify-between text-xs cursor-pointer ${key === selectedModel ? 'text-[#1a6adf] dark:text-[#60aaff] font-medium bg-[#1a6adf]/5 dark:bg-[#60aaff]/5' : 'text-gray-700 dark:text-gray-300'}`}
+                                  >
+                                    <div>
+                                      <div className="font-medium">{model.name}</div>
+                                      <div className="text-[10px] text-gray-400 dark:text-gray-500">{(model.contextWindow / 1000).toLocaleString()}K tokens</div>
+                                    </div>
+                                    {key === selectedModel && <Check size={14} />}
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+                          </div>
                           <span className="w-[1px] h-4 bg-[#1e468c]/12 dark:bg-white/10 mx-1" />
                           <button
                             onClick={() => handleSendMessage()}
@@ -1935,7 +2086,22 @@ const GenesisApp = () => {
                                       </div>
                                     </div>
                                   ) : (
-                                    <div className="whitespace-pre-wrap text-sm leading-relaxed">{msg.content}</div>
+                                    <div>
+                                      {/* Display attached images in message */}
+                                      {msg.images && msg.images.length > 0 && (
+                                        <div className="mb-2">
+                                          {msg.images.map((imgUrl, imgIdx) => (
+                                            <img
+                                              key={imgIdx}
+                                              src={imgUrl}
+                                              alt={`Attached image ${imgIdx + 1}`}
+                                              className="max-w-[260px] max-h-[200px] object-cover rounded-xl border border-white/20 shadow-sm"
+                                            />
+                                          ))}
+                                        </div>
+                                      )}
+                                      {msg.content && <div className="whitespace-pre-wrap text-sm leading-relaxed">{msg.content}</div>}
+                                    </div>
                                   )
                                 ) : (
                                   renderAiMessage(msg.content, index)
@@ -2056,6 +2222,19 @@ const GenesisApp = () => {
                 <div className="border-t border-[#1e468c]/12 dark:border-white/10 p-4 flex-shrink-0 bg-transparent">
                   <div className="max-w-3xl mx-auto">
                     <div className="glass-panel rounded-2xl p-4 flex flex-col focus-within:border-[#1a6adf]/45 focus-within:shadow-[0_0_0_3px_rgba(26,106,223,0.10)] dark:focus-within:border-white/20 dark:focus-within:shadow-none transition-all duration-200 shadow-sm">
+                      {/* Attached Images Preview */}
+                      {attachedImages.length > 0 && (
+                        <div className="flex flex-wrap gap-3 mb-3">
+                          {attachedImages.map((img) => (
+                            <div key={img.id} className="relative group">
+                              <img src={img.preview || img.url} alt={img.name} className="h-32 max-w-[180px] object-cover rounded-xl border-2 border-gray-200/50 dark:border-white/10 shadow-sm" />
+                              <button onClick={() => removeAttachedImage(img.id)} className="absolute -top-2 -right-2 w-6 h-6 bg-gray-800/80 hover:bg-red-500 text-white rounded-full flex items-center justify-center shadow-lg transition-colors">
+                                <X className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                       <textarea
                         value={inputMessage}
                         onChange={(e) => setInputMessage(e.target.value)}
@@ -2072,19 +2251,47 @@ const GenesisApp = () => {
                       />
                       <div className="flex items-center justify-between mt-3 pt-2 border-t border-[#1e468c]/12 dark:border-white/5">
                         <div className="flex items-center gap-1.5">
-                          <button 
+                          <button
+                            onClick={() => fileInputRef.current?.click()}
+                            disabled={isLoading || isUploading || attachedImages.length >= FILE_UPLOAD_CONFIG.maxFiles}
                             className="w-8 h-8 rounded-lg flex items-center justify-center text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-white/10 transition-colors disabled:opacity-50 cursor-pointer"
-                            title="Attach template"
-                            disabled={isLoading}
+                            title="Attach image"
                           >
-                            <Plus size={16} />
+                            {isUploading ? <Loader2 size={16} className="animate-spin" /> : <Paperclip size={16} />}
                           </button>
+                          {attachedImages.length > 0 && (
+                            <span className="text-[10px] text-gray-400">{attachedImages.length}/{FILE_UPLOAD_CONFIG.maxFiles}</span>
+                          )}
                         </div>
                         <div className="flex items-center gap-2">
-                          <button className="flex items-center gap-1 bg-transparent hover:bg-[#1a6adf]/10 dark:hover:bg-white/10 rounded-lg py-1 px-2.5 text-xs text-gray-500 dark:text-gray-400 hover:text-[#0a1628] dark:hover:text-white transition-colors cursor-pointer font-medium disabled:opacity-50" disabled={isLoading}>
-                            <span>Gemini 3 Flash</span>
-                            <ChevronDown size={12} className="stroke-[2]" />
-                          </button>
+                          <div className="relative" ref={modelDropdownRef}>
+                            <button
+                              onClick={() => setIsModelDropdownOpen(!isModelDropdownOpen)}
+                              disabled={isLoading}
+                              className="flex items-center gap-1 bg-transparent hover:bg-[#1a6adf]/10 dark:hover:bg-white/10 rounded-lg py-1 px-2.5 text-xs text-gray-500 dark:text-gray-400 hover:text-[#0a1628] dark:hover:text-white transition-colors cursor-pointer font-medium disabled:opacity-50"
+                            >
+                              <span>{AI_MODELS[selectedModel]?.name || selectedModel}</span>
+                              <ChevronDown size={12} className={`stroke-[2] transition-transform ${isModelDropdownOpen ? 'rotate-180' : ''}`} />
+                            </button>
+                            {isModelDropdownOpen && (
+                              <div className="absolute bottom-full left-0 mb-2 w-56 bg-white dark:bg-[#151121] border border-gray-200 dark:border-white/10 rounded-xl shadow-xl py-1.5 z-50 animate-fade-in">
+                                <div className="px-3 py-1 text-[10px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider border-b border-gray-100 dark:border-white/5 mb-1">Select Model</div>
+                                {Object.entries(AI_MODELS).map(([key, model]) => (
+                                  <button
+                                    key={key}
+                                    onClick={() => { setSelectedModel(key as AIModel); setIsModelDropdownOpen(false); if (activeChatId) chatStore.updateModelConfig(activeChatId, { model: key as AIModel }); }}
+                                    className={`w-full text-left px-3 py-2 hover:bg-gray-100 dark:hover:bg-white/5 transition-colors flex items-center justify-between text-xs cursor-pointer ${key === selectedModel ? 'text-[#1a6adf] dark:text-[#60aaff] font-medium bg-[#1a6adf]/5 dark:bg-[#60aaff]/5' : 'text-gray-700 dark:text-gray-300'}`}
+                                  >
+                                    <div>
+                                      <div className="font-medium">{model.name}</div>
+                                      <div className="text-[10px] text-gray-400 dark:text-gray-500">{(model.contextWindow / 1000).toLocaleString()}K tokens</div>
+                                    </div>
+                                    {key === selectedModel && <Check size={14} />}
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+                          </div>
                           <span className="w-[1px] h-4 bg-[#1e468c]/12 dark:bg-white/10 mx-1" />
                           <button
                             onClick={() => handleSendMessage()}
