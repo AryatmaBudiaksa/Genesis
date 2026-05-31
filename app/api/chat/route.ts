@@ -3,7 +3,7 @@ import { callGeminiWithRotation } from '@/lib/gemini-client';
 
 export async function POST(req: Request) {
   try {
-    const { messages, model, currentCode } = await req.json();
+    const { messages, model, currentCode, images } = await req.json();
 
     if (!messages || messages.length === 0) {
       return NextResponse.json(
@@ -150,14 +150,44 @@ Example SVG code format:
     }
 
     // Map roles to Gemini roles ('user' and 'model')
-    const contents = messages.map((msg: any) => ({
-      role: msg.role === 'assistant' ? 'model' : 'user',
-      parts: [
+    const contents = messages.map((msg: any, idx: number) => {
+      const parts: any[] = [
         {
           text: msg.content || '',
         },
-      ],
-    }));
+      ];
+
+      // Attach images to the LAST user message
+      if (images && images.length > 0 && idx === messages.length - 1 && msg.role === 'user') {
+        for (const img of images) {
+          if (img.base64 && img.mimeType) {
+            // Base64-encoded image from data URL
+            parts.push({
+              inlineData: {
+                mimeType: img.mimeType,
+                data: img.base64,
+              },
+            });
+          } else if (img.url && !img.url.startsWith('data:')) {
+            // Remote URL — try to fetch and convert to base64
+            try {
+              // For remote URLs, we add them as text reference since Gemini
+              // inlineData requires base64. The model can still reference the URL.
+              parts.push({
+                text: `[Image URL: ${img.url}]`,
+              });
+            } catch {
+              // Skip if URL can't be processed
+            }
+          }
+        }
+      }
+
+      return {
+        role: msg.role === 'assistant' ? 'model' : 'user',
+        parts,
+      };
+    });
 
     const requestBody = {
       contents,
