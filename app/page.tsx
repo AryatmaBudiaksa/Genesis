@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import { MessageSquare, Package, Plus, Menu, X, Send, Image, Film, Layout, Code, Wand2, Play, RefreshCw, GitCompare, Trash2, Pencil, Check, Clock, BarChart3, Network, PieChart, Shapes, GitFork, Settings, User, ChevronDown, Sparkles, Maximize2, Minimize2, Copy, Download, MoreHorizontal, FileCode2, Eye, ThumbsUp, ThumbsDown, RotateCw, Bot, Images, PanelLeft, PanelRight, FolderOpen, SquarePen, Search, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
+import { MessageSquare, Package, Plus, Menu, X, Send, Image, Film, Layout, Code, Wand2, Play, RefreshCw, GitCompare, Trash2, Pencil, Check, Clock, BarChart3, Network, PieChart, Shapes, GitFork, Settings, User, ChevronDown, Sparkles, Maximize2, Minimize2, Copy, Download, MoreHorizontal, FileCode2, Eye, ThumbsUp, ThumbsDown, RotateCw, Bot, Images, PanelLeft, PanelRight, FolderOpen, SquarePen, Search, ChevronLeft, ChevronRight, Loader2, Square } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import ReactMarkdown from 'react-markdown';
 import { useChatStore } from '@/lib/store/chat-store';
@@ -84,6 +84,16 @@ const GenesisApp = () => {
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
   const [editingMessageText, setEditingMessageText] = useState<string>('');
   const [regeneratingId, setRegeneratingId] = useState<string | null>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
+
+  const handleStopGeneration = () => {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
+      setIsLoading(false);
+      setRegeneratingId(null);
+    }
+  };
 
   // Helper to extract all versions from current messages
   const getVersionsFromMessages = (msgs: { type: string; content: string }[]) => {
@@ -353,10 +363,14 @@ const GenesisApp = () => {
       tokens: Math.ceil(userMessage.length / 4),
     });
 
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
     try {
       const response = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
         body: JSON.stringify({
           messages: newMessages.map(msg => ({
             role: msg.type === 'user' ? 'user' : 'assistant',
@@ -396,12 +410,19 @@ const GenesisApp = () => {
           addArtifact(chatId, chat?.title || 'Untitled', extracted.code, extracted.renderer);
         }
       }
-    } catch {
-      const errMsg = 'Failed to connect to AI service. Please try again.';
-      chatStore.addMessage(chatId, { role: 'assistant', content: errMsg, tokens: 10 });
+    } catch (err: any) {
+      if (err.name === 'AbortError') {
+        const stopMsg = 'Generation stopped.';
+        setMessages(prev => [...prev, { type: 'ai', content: stopMsg }]);
+        chatStore.addMessage(chatId, { role: 'assistant', content: stopMsg, tokens: 0 });
+      } else {
+        const errMsg = 'Failed to connect to AI service. Please try again.';
+        chatStore.addMessage(chatId, { role: 'assistant', content: errMsg, tokens: 10 });
+      }
       syncMessagesFromStore(chatId);
     } finally {
       setIsLoading(false);
+      abortControllerRef.current = null;
     }
   };
 
@@ -474,6 +495,9 @@ const GenesisApp = () => {
 
     // Trigger regeneration
     setIsLoading(true);
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
     try {
       const updatedChat = chatStore.chats.find(c => c.id === activeChatId);
       if (!updatedChat) return;
@@ -486,6 +510,7 @@ const GenesisApp = () => {
       const response = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
         body: JSON.stringify({
           messages: history,
           model: updatedChat.modelConfig.model || 'gemini-3-flash',
@@ -532,20 +557,34 @@ const GenesisApp = () => {
           addArtifact(activeChatId, updatedChat.title || 'Untitled', extracted.code, extracted.renderer);
         }
       }
-    } catch (err) {
-      const errMsg = 'Failed to connect to AI service. Please try again.';
-      if (assistantMessageId) {
-        chatStore.updateMessage(activeChatId, assistantMessageId, errMsg);
+    } catch (err: any) {
+      if (err.name === 'AbortError') {
+        const stopMsg = 'Generation stopped.';
+        if (assistantMessageId) {
+          chatStore.updateMessage(activeChatId, assistantMessageId, stopMsg);
+        } else {
+          chatStore.addMessage(activeChatId, {
+            role: 'assistant',
+            content: stopMsg,
+            tokens: 0,
+          });
+        }
       } else {
-        chatStore.addMessage(activeChatId, {
-          role: 'assistant',
-          content: errMsg,
-          tokens: 10,
-        });
+        const errMsg = 'Failed to connect to AI service. Please try again.';
+        if (assistantMessageId) {
+          chatStore.updateMessage(activeChatId, assistantMessageId, errMsg);
+        } else {
+          chatStore.addMessage(activeChatId, {
+            role: 'assistant',
+            content: errMsg,
+            tokens: 10,
+          });
+        }
       }
       syncMessagesFromStore(activeChatId);
     } finally {
       setIsLoading(false);
+      abortControllerRef.current = null;
     }
   };
 
@@ -589,11 +628,15 @@ const GenesisApp = () => {
     const chatModel = chat.modelConfig.model;
     const modelToUse = newModel || chatModel || 'gemini-3-flash';
 
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
     try {
       const hasCodeContext = history.some(m => m.content.includes('// renderer:'));
       const response = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
         body: JSON.stringify({
           messages: history,
           model: modelToUse,
@@ -645,21 +688,35 @@ const GenesisApp = () => {
           addArtifact(activeChatId, chat.title || 'Untitled', extracted.code, extracted.renderer);
         }
       }
-    } catch (err) {
-      const errMsg = 'Failed to connect to AI service. Please try again.';
-      if (assistantMessageId) {
-        chatStore.updateMessage(activeChatId, assistantMessageId, errMsg);
+    } catch (err: any) {
+      if (err.name === 'AbortError') {
+        const stopMsg = 'Generation stopped.';
+        if (assistantMessageId) {
+          chatStore.updateMessage(activeChatId, assistantMessageId, stopMsg);
+        } else {
+          chatStore.addMessage(activeChatId, {
+            role: 'assistant',
+            content: stopMsg,
+            tokens: 0,
+          });
+        }
       } else {
-        chatStore.addMessage(activeChatId, {
-          role: 'assistant',
-          content: errMsg,
-          tokens: 10,
-        });
+        const errMsg = 'Failed to connect to AI service. Please try again.';
+        if (assistantMessageId) {
+          chatStore.updateMessage(activeChatId, assistantMessageId, errMsg);
+        } else {
+          chatStore.addMessage(activeChatId, {
+            role: 'assistant',
+            content: errMsg,
+            tokens: 10,
+          });
+        }
       }
       syncMessagesFromStore(activeChatId);
     } finally {
       setIsLoading(false);
       setRegeneratingId(null);
+      abortControllerRef.current = null;
     }
   };
 
@@ -1423,12 +1480,22 @@ const GenesisApp = () => {
                             <ChevronDown size={12} className="stroke-[2]" />
                           </button>
                           <span className="w-[1px] h-4 bg-[#1e468c]/12 dark:bg-white/10 mx-1" />
-                          <button
-                            onClick={() => handleSendMessage()}
-                            className="p-1.5 bg-[#1a6adf] hover:bg-[#1a6adf]/90 dark:bg-white text-white dark:text-black dark:hover:bg-gray-100 rounded-lg shadow-sm transition-colors cursor-pointer"
-                          >
-                            <Send size={15} />
-                          </button>
+                          {isLoading ? (
+                            <button
+                              onClick={() => handleStopGeneration()}
+                              className="p-1.5 bg-red-500 hover:bg-red-600 text-white rounded-lg shadow-sm transition-colors cursor-pointer"
+                              title="Stop Generation"
+                            >
+                              <Square size={15} className="fill-white" />
+                            </button>
+                          ) : (
+                            <button
+                              onClick={() => handleSendMessage()}
+                              className="p-1.5 bg-[#1a6adf] hover:bg-[#1a6adf]/90 dark:bg-white text-white dark:text-black dark:hover:bg-gray-100 rounded-lg shadow-sm transition-colors cursor-pointer"
+                            >
+                              <Send size={15} />
+                            </button>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -2086,13 +2153,23 @@ const GenesisApp = () => {
                             <ChevronDown size={12} className="stroke-[2]" />
                           </button>
                           <span className="w-[1px] h-4 bg-[#1e468c]/12 dark:bg-white/10 mx-1" />
-                          <button
-                            onClick={() => handleSendMessage()}
-                            disabled={isLoading}
-                            className="p-1.5 bg-[#1a6adf] hover:bg-[#1a6adf]/90 dark:bg-white text-white dark:text-black dark:hover:bg-gray-100 rounded-lg shadow-sm transition-colors cursor-pointer disabled:opacity-50"
-                          >
-                            <Send size={15} />
-                          </button>
+                          {isLoading ? (
+                            <button
+                              onClick={() => handleStopGeneration()}
+                              className="p-1.5 bg-red-500 hover:bg-red-600 text-white rounded-lg shadow-sm transition-colors cursor-pointer"
+                              title="Stop Generation"
+                            >
+                              <Square size={15} className="fill-white" />
+                            </button>
+                          ) : (
+                            <button
+                              onClick={() => handleSendMessage()}
+                              disabled={isLoading}
+                              className="p-1.5 bg-[#1a6adf] hover:bg-[#1a6adf]/90 dark:bg-white text-white dark:text-black dark:hover:bg-gray-100 rounded-lg shadow-sm transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                              <Send size={15} />
+                            </button>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -2321,18 +2398,31 @@ const GenesisApp = () => {
                           Ask AI to edit this design...
                         </div>
                         <div className="flex items-center gap-1.5">
-                          <button
-                            onClick={() => {
-                              if (!isLoading && inputMessage.trim()) {
-                                handleSendMessage();
+                          {isLoading ? (
+                            <button
+                              onClick={() => {
+                                handleStopGeneration();
                                 setShowMobileChatInput(false);
-                              }
-                            }}
-                            disabled={isLoading || !inputMessage.trim()}
-                            className="p-1.5 bg-[#1a6adf] hover:bg-[#1a6adf]/90 dark:bg-white text-white dark:text-black dark:hover:bg-gray-100 rounded-lg shadow-sm transition-colors cursor-pointer disabled:opacity-50"
-                          >
-                            <Send size={12} />
-                          </button>
+                              }}
+                              className="p-1.5 bg-red-500 hover:bg-red-600 text-white rounded-lg shadow-sm transition-colors cursor-pointer"
+                              title="Stop Generation"
+                            >
+                              <Square size={12} className="fill-white" />
+                            </button>
+                          ) : (
+                            <button
+                              onClick={() => {
+                                if (!isLoading && inputMessage.trim()) {
+                                  handleSendMessage();
+                                  setShowMobileChatInput(false);
+                                }
+                              }}
+                              disabled={isLoading || !inputMessage.trim()}
+                              className="p-1.5 bg-[#1a6adf] hover:bg-[#1a6adf]/90 dark:bg-white text-white dark:text-black dark:hover:bg-gray-100 rounded-lg shadow-sm transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                              <Send size={12} />
+                            </button>
+                          )}
                         </div>
                       </div>
                     </div>
