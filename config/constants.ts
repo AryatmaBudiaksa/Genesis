@@ -18,8 +18,20 @@ export const API_CONFIG = {
 export function getGeminiApiKeys(): string[] {
   const keys: string[] = [];
   
+  try {
+    const { useSettingsStore } = require('@/lib/store/settings-store');
+    const storeKey = useSettingsStore.getState().getAPIKey('google');
+    if (storeKey && storeKey.key && storeKey.isActive) {
+      keys.push(storeKey.key);
+    }
+  } catch (e) {
+    // Ignore server-side require errors
+  }
+  
   if (process.env.GEMINI_API_KEY) {
-    keys.push(process.env.GEMINI_API_KEY);
+    if (!keys.includes(process.env.GEMINI_API_KEY)) {
+      keys.push(process.env.GEMINI_API_KEY);
+    }
   }
   
   let index = 1;

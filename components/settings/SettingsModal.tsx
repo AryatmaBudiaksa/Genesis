@@ -16,7 +16,7 @@ interface SettingsModalProps {
   onClose: () => void;
 }
 
-type TabType = 'general' | 'appearance' | 'privacy';
+type TabType = 'general' | 'appearance' | 'privacy' | 'developer';
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose }) => {
   const [activeTab, setActiveTab] = React.useState<TabType>('general');
@@ -24,7 +24,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
   const [importModalOpen, setImportModalOpen] = React.useState(false);
   const [importData, setImportData] = React.useState<any>(null);
   const [showCustomThemeBuilder, setShowCustomThemeBuilder] = React.useState(false);
-  const { preferences, apiKeys, updatePreferences, setTheme } = useSettingsStore();
+  const [geminiKeyInput, setGeminiKeyInput] = React.useState('');
+  const { preferences, apiKeys, updatePreferences, setTheme, addAPIKey, removeAPIKey, getAPIKey } = useSettingsStore();
   const { chats, importChats } = useChatStore();
   const { success, error } = useToast();
   
@@ -46,6 +47,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
     { id: 'general' as TabType, label: 'General', icon: Settings2 },
     { id: 'appearance' as TabType, label: 'Appearance', icon: Palette },
     { id: 'privacy' as TabType, label: 'Data & Privacy', icon: Shield },
+    { id: 'developer' as TabType, label: 'Developer', icon: Key },
   ];
 
   const handleThemeChange = (theme: 'light' | 'dark' | 'system' | 'custom') => {
@@ -152,6 +154,26 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
     } catch (err) {
       error('Import Failed', 'An error occurred during import. Please try again.');
     }
+  };
+
+  const handleSaveApiKey = () => {
+    if (!geminiKeyInput.trim()) {
+      error('Invalid Key', 'Please enter a valid API key.');
+      return;
+    }
+    addAPIKey({
+      provider: 'google',
+      key: geminiKeyInput.trim(),
+      isActive: true
+    });
+    setGeminiKeyInput('');
+    success('API Key Saved', 'Gemini API Key has been configured successfully.');
+  };
+
+  const handleDeleteApiKey = () => {
+    removeAPIKey('google');
+    setGeminiKeyInput('');
+    success('API Key Removed', 'Gemini API Key has been removed.');
   };
 
   return (
@@ -555,6 +577,95 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                       Clear All Data
                     </Button>
                   </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Developer Tab */}
+          {activeTab === 'developer' && (
+            <div className="space-y-6">
+              <div>
+                <h3 className="text-lg font-semibold mb-4 text-gray-900 dark:text-white">Developer Settings</h3>
+                
+                <div className="space-y-6">
+                  {/* Developer Mode Toggle */}
+                  <div className="flex items-center justify-between p-4 rounded-xl border border-primary/20 bg-primary/5">
+                    <div>
+                      <div className="font-medium text-gray-900 dark:text-white">Developer Mode</div>
+                      <div className="text-sm text-gray-500 dark:text-gray-400">
+                        Unlock model selection, custom API keys, and code inspection tools.
+                      </div>
+                    </div>
+                    <label className="relative inline-flex items-center cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={preferences.developerMode || false}
+                        onChange={(e) => {
+                          updatePreferences({ developerMode: e.target.checked });
+                          success(
+                            e.target.checked ? 'Developer Mode Enabled' : 'Developer Mode Disabled',
+                            e.target.checked ? 'Advanced features unlocked.' : 'Simplified mode activated.'
+                          );
+                        }}
+                        className="sr-only peer"
+                      />
+                      <div className="w-11 h-6 bg-muted peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-primary/20 rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
+                    </label>
+                  </div>
+
+                  {/* Gemini API Key Configuration */}
+                  {(preferences.developerMode) && (
+                    <div className="space-y-4 border rounded-xl p-4 bg-muted/20 border-gray-200 dark:border-white/10">
+                      <div className="flex items-center gap-2 font-medium text-gray-900 dark:text-white">
+                        <Key className="h-4 w-4 text-[#1a6adf] dark:text-[#60aaff]" />
+                        Gemini API Key
+                      </div>
+                      <p className="text-xs text-gray-500 dark:text-gray-400">
+                        Add your own Google Gemini API key. This key will be stored locally in your browser and used to make AI calls directly.
+                      </p>
+                      
+                      <div className="flex gap-2">
+                        <Input
+                          type="password"
+                          placeholder={
+                            getAPIKey('google')?.key 
+                              ? "••••••••••••••••••••••••••••••••••••" 
+                              : "Enter Gemini API Key (AIzaSy...)"
+                          }
+                          value={geminiKeyInput}
+                          onChange={(e) => setGeminiKeyInput(e.target.value)}
+                          className="font-mono text-sm"
+                        />
+                        <Button 
+                          onClick={handleSaveApiKey}
+                          className="bg-[#1a6adf] hover:bg-[#1a6adf]/90 text-white dark:bg-white dark:text-black dark:hover:bg-gray-100"
+                        >
+                          Save
+                        </Button>
+                        {getAPIKey('google')?.key && (
+                          <Button 
+                            variant="destructive" 
+                            onClick={handleDeleteApiKey}
+                          >
+                            Remove
+                          </Button>
+                        )}
+                      </div>
+                      
+                      {getAPIKey('google')?.key && (
+                        <div className="flex items-center justify-between text-xs p-2 rounded-lg bg-green-500/10 text-green-600 dark:text-green-400 border border-green-500/20">
+                          <span className="font-mono">
+                            Active Key: AIzaSy...{getAPIKey('google')?.key.slice(-4)}
+                          </span>
+                          <span className="flex items-center gap-1 font-semibold">
+                            <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse"></span>
+                            Active
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
             </div>

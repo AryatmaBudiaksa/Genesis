@@ -26,6 +26,7 @@ const defaultPreferences: UserPreferences = {
   autoSave: true,
   showTokenCount: false,
   enableNotifications: true,
+  developerMode: false,
 };
 
 export const useSettingsStore = create<SettingsStore>()(

@@ -118,6 +118,7 @@ export interface UserPreferences {
   autoSave: boolean;
   showTokenCount: boolean;
   enableNotifications: boolean;
+  developerMode?: boolean;
 }
 
 // Types for Analytics

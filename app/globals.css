@@ -658,6 +658,16 @@
   background: rgba(255, 255, 255, 0.08);
   color: #ffffff;
 }
+.preview-panel-container:fullscreen {
+  width: 100vw !important;
+  height: 100vh !important;
+  background: #e2eefd !important;
+  border-left: none !important;
+  padding: 0 !important;
+}
 
-
-
+.dark .preview-panel-container:fullscreen {
+  background: #0c0717 !important;
+  border-left: none !important;
+  padding: 0 !important;
+}

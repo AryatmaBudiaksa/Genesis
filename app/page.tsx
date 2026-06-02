@@ -1,10 +1,12 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import { MessageSquare, Package, Plus, Menu, X, Send, Image, Film, Layout, Code, Wand2, Play, RefreshCw, GitCompare, Trash2, Pencil, Check, Clock, BarChart3, Network, PieChart, Shapes, GitFork, Settings, User, ChevronDown, Sparkles, Maximize2, Minimize2, Copy, Download, MoreHorizontal, FileCode2, Eye, ThumbsUp, ThumbsDown, RotateCw, Bot, Images, PanelLeft, PanelRight, FolderOpen, SquarePen, Search, ChevronLeft, ChevronRight, Loader2, Square, Paperclip } from 'lucide-react';
+import { MessageSquare, Package, Plus, Menu, X, Send, Image, Film, Layout, Code, Wand2, Play, RefreshCw, GitCompare, Trash2, Pencil, Check, Clock, BarChart3, Network, PieChart, Shapes, GitFork, Settings, User, ChevronDown, Sparkles, Maximize2, Minimize2, Copy, Download, MoreHorizontal, FileCode2, Eye, ThumbsUp, ThumbsDown, RotateCw, Bot, Images, PanelLeft, PanelRight, FolderOpen, SquarePen, Search, ChevronLeft, ChevronRight, Loader2, Square, Paperclip, Columns, Maximize, Minimize, ZoomIn, ZoomOut, Hand, Move } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import ReactMarkdown from 'react-markdown';
 import { useChatStore } from '@/lib/store/chat-store';
+import { useSettingsStore } from '@/lib/store/settings-store';
+import { useToast } from '@/lib/store/toast-store';
 import { formatDate, formatMessageTimestamp } from '@/lib/utils';
 import { SettingsModal } from '@/components/settings/SettingsModal';
 import { API_CONFIG, AI_MODELS, FILE_UPLOAD_CONFIG } from '@/config/constants';
@@ -41,6 +43,8 @@ const getRelativeTimeString = (dateInput: Date | string) => {
 
 const GenesisApp = () => {
   const chatStore = useChatStore();
+  const { preferences } = useSettingsStore();
+  const { toast } = useToast();
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [greeting, setGreeting] = useState('Welcome back');
@@ -105,6 +109,128 @@ const GenesisApp = () => {
   const [attachedImages, setAttachedImages] = useState<ImageAttachment[]>([]);
   const [isUploading, setIsUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Zoom & Pan & Fullscreen States
+  const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [panMode, setPanMode] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
+  const dragStartRef = useRef({ x: 0, y: 0 });
+  const panStartRef = useRef({ x: 0, y: 0 });
+  const previewViewportRef = useRef<HTMLDivElement>(null);
+  const previewPanelRef = useRef<HTMLDivElement>(null);
+  const [isTrueFullscreen, setIsTrueFullscreen] = useState(false);
+
+  const handleZoomIn = () => setZoom(prev => Math.min(prev + 0.1, 4));
+  const handleZoomOut = () => setZoom(prev => Math.max(prev - 0.1, 0.25));
+  const handleResetZoom = () => {
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+  };
+
+  const handleMouseDown = (e: React.MouseEvent) => {
+    if (!panMode) return;
+    setIsDragging(true);
+    dragStartRef.current = { x: e.clientX, y: e.clientY };
+    panStartRef.current = { ...pan };
+  };
+
+  const handleMouseMove = (e: React.MouseEvent) => {
+    if (!isDragging || !panMode) return;
+    const dx = e.clientX - dragStartRef.current.x;
+    const dy = e.clientY - dragStartRef.current.y;
+    setPan({
+      x: panStartRef.current.x + dx,
+      y: panStartRef.current.y + dy
+    });
+  };
+
+  const handleMouseUp = () => {
+    setIsDragging(false);
+  };
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+    if (!panMode || e.touches.length !== 1) return;
+    setIsDragging(true);
+    dragStartRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+    panStartRef.current = { ...pan };
+  };
+
+  const handleTouchMove = (e: React.TouchEvent) => {
+    if (!isDragging || !panMode || e.touches.length !== 1) return;
+    const dx = e.touches[0].clientX - dragStartRef.current.x;
+    const dy = e.touches[0].clientY - dragStartRef.current.y;
+    setPan({
+      x: panStartRef.current.x + dx,
+      y: panStartRef.current.y + dy
+    });
+  };
+
+  const toggleTrueFullscreen = () => {
+    if (!previewPanelRef.current) return;
+    if (!document.fullscreenElement) {
+      previewPanelRef.current.requestFullscreen().catch((err) => {
+        console.error(`Error attempting to enable fullscreen: ${err.message}`);
+      });
+    } else {
+      document.exitFullscreen();
+    }
+  };
+
+  useEffect(() => {
+    const handleFullscreenChange = () => {
+      setIsTrueFullscreen(!!document.fullscreenElement);
+    };
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', handleFullscreenChange);
+    };
+  }, []);
+
+  // Wheel zoom effect
+  useEffect(() => {
+    const viewport = previewViewportRef.current;
+    if (!viewport) return;
+
+    const preventZoom = (e: WheelEvent) => {
+      if (e.ctrlKey || panMode) {
+        e.preventDefault();
+        const scaleFactor = 0.05;
+        const direction = e.deltaY < 0 ? 1 : -1;
+        setZoom(prev => Math.max(0.25, Math.min(prev + direction * scaleFactor, 4)));
+      }
+    };
+
+    viewport.addEventListener('wheel', preventZoom, { passive: false });
+    return () => {
+      viewport.removeEventListener('wheel', preventZoom);
+    };
+  }, [panMode]);
+
+  // Reset zoom on chat/renderer change
+  useEffect(() => {
+    handleResetZoom();
+  }, [activeChatId, activeRenderer]);
+
+  // Reset tab to preview if developerMode is turned off
+  useEffect(() => {
+    if (!preferences.developerMode && activeTab !== 'preview') {
+      setActiveTab('preview');
+    }
+  }, [preferences.developerMode, activeTab]);
+
+  const getFriendlyTitle = () => {
+    const activeChat = chatStore.chats.find(c => c.id === activeChatId);
+    if (activeChat && activeChat.title && activeChat.title !== 'New Chat') {
+      return activeChat.title;
+    }
+    switch (activeRenderer) {
+      case 'svg': return 'SVG Illustration';
+      case 'mermaid': return 'Flowchart Diagram';
+      case 'd3': return 'Interactive Visualization';
+      default: return 'Generative Canvas';
+    }
+  };
 
   // Helper to extract all versions from current messages
   const getVersionsFromMessages = (msgs: { type: string; content: string; images?: string[] }[]) => {
@@ -884,23 +1010,21 @@ const GenesisApp = () => {
               }
               setActiveTab('preview');
             }}
-            className="border border-gray-200 dark:border-white/10 rounded-xl bg-white dark:bg-[#090514]/45 overflow-hidden text-gray-200 max-w-full font-mono text-[12px] cursor-pointer hover:border-[#60aaff]/35 transition-all shadow-md group/card"
+            className="border border-gray-200 dark:border-white/10 rounded-xl bg-white dark:bg-[#090514]/45 overflow-hidden text-gray-200 max-w-full font-mono text-[12px] cursor-pointer hover:border-[#60aaff]/35 transition-all shadow-md group/card relative"
           >
-            <div className="flex items-center justify-between px-3 py-2 bg-gray-50 dark:bg-black/40 border-b border-gray-200 dark:border-white/5 select-none">
-              <div className="flex items-center gap-2">
-                {fileIcon}
-                <span className="font-semibold text-xs text-gray-700 dark:text-gray-300 group-hover/card:text-[#60aaff] transition-colors">{type}</span>
-                <span className="text-[10px] bg-[#60aaff]/15 text-[#60aaff] px-1.5 py-0.5 rounded border border-[#60aaff]/30">v{versionNum}</span>
-              </div>
-              <Maximize2 size={12} className="text-gray-400 dark:text-gray-500 group-hover/card:text-gray-600 dark:group-hover/card:text-gray-300 transition-colors" />
-            </div>
-            
             {/* Visual Preview Container */}
-            <div className="p-3 bg-white dark:bg-[#07030e]/30 rounded-b-xl overflow-hidden flex items-center justify-center min-h-[220px] max-h-[300px] relative select-none preview-in-chat">
+            <div className="p-3 bg-white dark:bg-[#07030e]/30 rounded-xl overflow-hidden flex items-center justify-center min-h-[220px] max-h-[300px] relative select-none preview-in-chat">
               {rType === 'd3' && <D3Canvas code={code} width={380} height={200} />}
               {rType === 'svg' && <SVGCanvas code={code} width={380} height={200} />}
               {rType === 'mermaid' && <MermaidCanvas code={code} width={380} height={200} />}
               {rType === 'p5' && <P5Canvas code={code} width={380} height={200} />}
+
+              {/* Floating Hover Maximize Button */}
+              <div className="absolute top-3 right-3 opacity-0 group-hover/card:opacity-100 transition-all duration-200 z-10">
+                <div className="p-1.5 bg-black/60 dark:bg-black/80 hover:bg-black/85 text-white rounded-lg border border-white/10 shadow-md backdrop-blur-md hover:scale-105 transition-transform">
+                  <Maximize2 size={13} className="text-white" />
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -1605,10 +1729,20 @@ const GenesisApp = () => {
                         <div className="flex items-center gap-2">
                           <div ref={modelDropdownRef} className="relative">
                             <button
-                              onClick={() => setIsModelDropdownOpen(!isModelDropdownOpen)}
+                              onClick={() => {
+                                if (!preferences.developerMode) {
+                                  toast({
+                                    title: "Developer Mode Required",
+                                    description: "Enable Developer Mode to select a model.",
+                                    variant: "destructive"
+                                  });
+                                  return;
+                                }
+                                setIsModelDropdownOpen(!isModelDropdownOpen);
+                              }}
                               className="flex items-center gap-1 bg-transparent hover:bg-[#1a6adf]/10 dark:hover:bg-white/10 rounded-lg py-1 px-2.5 text-xs text-gray-500 dark:text-gray-400 hover:text-[#0a1628] dark:hover:text-white transition-colors cursor-pointer font-medium"
                             >
-                              <span>{AI_MODELS[selectedModel]?.name || selectedModel}</span>
+                              <span>{preferences.developerMode ? (AI_MODELS[selectedModel]?.name || selectedModel) : 'Auto'}</span>
                               <ChevronDown size={12} className={`stroke-[2] transition-transform ${isModelDropdownOpen ? 'rotate-180' : ''}`} />
                             </button>
                             {isModelDropdownOpen && (
@@ -2333,11 +2467,21 @@ const GenesisApp = () => {
                         <div className="flex items-center gap-2">
                           <div className="relative" ref={modelDropdownRef}>
                             <button
-                              onClick={() => setIsModelDropdownOpen(!isModelDropdownOpen)}
+                              onClick={() => {
+                                if (!preferences.developerMode) {
+                                  toast({
+                                    title: "Developer Mode Required",
+                                    description: "Enable Developer Mode to select a model.",
+                                    variant: "destructive"
+                                  });
+                                  return;
+                                }
+                                setIsModelDropdownOpen(!isModelDropdownOpen);
+                              }}
                               disabled={isLoading}
                               className="flex items-center gap-1 bg-transparent hover:bg-[#1a6adf]/10 dark:hover:bg-white/10 rounded-lg py-1 px-2.5 text-xs text-gray-500 dark:text-gray-400 hover:text-[#0a1628] dark:hover:text-white transition-colors cursor-pointer font-medium disabled:opacity-50"
                             >
-                              <span>{AI_MODELS[selectedModel]?.name || selectedModel}</span>
+                              <span>{preferences.developerMode ? (AI_MODELS[selectedModel]?.name || selectedModel) : 'Auto'}</span>
                               <ChevronDown size={12} className={`stroke-[2] transition-transform ${isModelDropdownOpen ? 'rotate-180' : ''}`} />
                             </button>
                             {isModelDropdownOpen && (
@@ -2388,33 +2532,55 @@ const GenesisApp = () => {
 
           {/* Artifact Preview Panel */}
           {showArtifact && (
-            <div className={`${isArtifactFullscreen ? 'w-full' : 'w-1/2'} flex flex-col transition-all duration-300 z-10 preview-panel-container`}>
+            <div ref={previewPanelRef} className={`${isArtifactFullscreen ? 'w-full' : 'w-1/2'} flex flex-col transition-all duration-300 z-10 preview-panel-container relative`}>
+              {isTrueFullscreen && (
+                <button
+                  onClick={toggleTrueFullscreen}
+                  className="absolute top-4 right-4 z-50 p-2.5 bg-black/60 hover:bg-black/80 text-white rounded-full border border-white/20 shadow-xl backdrop-blur-md transition-all cursor-pointer hover:scale-105"
+                  title="Exit Fullscreen"
+                >
+                  <Minimize size={18} />
+                </button>
+              )}
               {/* Premium Claude-style Toolbar */}
-              <div className="flex flex-col bg-transparent backdrop-blur-md relative z-20">
+              {!isTrueFullscreen && (
+                <div className="flex flex-col bg-transparent backdrop-blur-md relative z-20">
                 {/* Row 1: Header */}
                 <div className="border-b border-[#1e468c]/10 dark:border-white/10 p-4 flex items-center justify-between flex-shrink-0 bg-transparent select-none">
                   {/* Left: Active File Tab */}
                   <div className="flex items-center gap-2 px-3 py-1 rounded-md text-xs font-medium backdrop-blur-md preview-panel-filetab">
                     <FileCode2 size={13} className="text-gray-500 dark:text-[#7aaae8]" />
                     <span>
-                      {activeRenderer === 'svg' ? 'illustration.svg' : 
-                       activeRenderer === 'mermaid' ? 'diagram.mmd' : 
-                       activeRenderer === 'd3' ? 'visualization.js' : 'canvas.js'}
+                      {preferences.developerMode ? (
+                        activeRenderer === 'svg' ? 'illustration.svg' : 
+                        activeRenderer === 'mermaid' ? 'diagram.mmd' : 
+                        activeRenderer === 'd3' ? 'visualization.js' : 'canvas.js'
+                      ) : (
+                        getFriendlyTitle()
+                      )}
                     </span>
                   </div>
-
+ 
                   {/* Right: Window Controls */}
                   <div className="flex items-center gap-1.5">
                     <button className="p-1.5 rounded-md transition-all cursor-pointer preview-panel-action">
                       <MoreHorizontal size={15} />
                     </button>
-                    {/* On Desktop: Fullscreen Toggle */}
+                    {/* On Desktop: Wide View Toggle (Memperluas Kesamping) */}
                     <button 
                       onClick={() => setIsArtifactFullscreen(!isArtifactFullscreen)}
                       className="hidden sm:block p-1.5 rounded-md transition-all cursor-pointer preview-panel-action"
-                      title={isArtifactFullscreen ? "Exit Fullscreen" : "Fullscreen"}
+                      title={isArtifactFullscreen ? "Split View" : "Wide View (Perluas Kesamping)"}
                     >
-                      {isArtifactFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+                      {isArtifactFullscreen ? <Columns size={15} /> : <Layout size={15} />}
+                    </button>
+                    {/* True Fullscreen Toggle (Full Selayar) */}
+                    <button 
+                      onClick={toggleTrueFullscreen}
+                      className="p-1.5 rounded-md transition-all cursor-pointer preview-panel-action"
+                      title={isTrueFullscreen ? "Exit Fullscreen" : "Fullscreen (Full Selayar)"}
+                    >
+                      {isTrueFullscreen ? <Minimize size={15} /> : <Maximize size={15} />}
                     </button>
                     {/* On Mobile: Chat Input Overlay Toggle */}
                     <button 
@@ -2436,35 +2602,37 @@ const GenesisApp = () => {
                     </button>
                   </div>
                 </div>
-
+ 
                 {/* Row 2: Tabs, stats, version history, copy/download */}
                 <div className="flex items-center justify-between px-4 py-2 flex-wrap gap-2 border-b border-[#1e468c]/10 dark:border-white/10 bg-transparent select-none">
                   {/* Left: Eye/Code/Diff Segmented controls & stats */}
                   <div className="flex items-center gap-3">
-                    <div className="flex p-0.5 bg-[#1a6adf]/8 dark:bg-white/5 border border-[#1e468c]/10 dark:border-white/10 rounded-lg backdrop-blur-md">
-                      <button
-                        onClick={() => setActiveTab('preview')}
-                        className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-all cursor-pointer preview-panel-tab ${activeTab === 'preview' ? 'active' : ''}`}
-                      >
-                        <Eye size={13} />
-                        <span className="hidden sm:inline">Preview</span>
-                      </button>
-                      <button
-                        onClick={() => setActiveTab('code')}
-                        className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-all cursor-pointer preview-panel-tab ${activeTab === 'code' ? 'active' : ''}`}
-                      >
-                        <Code size={13} />
-                        <span className="hidden sm:inline">Code</span>
-                      </button>
-                      <button
-                        onClick={() => setActiveTab('diff')}
-                        className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-all cursor-pointer preview-panel-tab ${activeTab === 'diff' ? 'active' : ''}`}
-                      >
-                        <GitCompare size={13} />
-                        <span className="hidden sm:inline">Diff</span>
-                      </button>
-                    </div>
-
+                    {preferences.developerMode && (
+                      <div className="flex p-0.5 bg-[#1a6adf]/8 dark:bg-white/5 border border-[#1e468c]/10 dark:border-white/10 rounded-lg backdrop-blur-md">
+                        <button
+                          onClick={() => setActiveTab('preview')}
+                          className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-all cursor-pointer preview-panel-tab ${activeTab === 'preview' ? 'active' : ''}`}
+                        >
+                          <Eye size={13} />
+                          <span className="hidden sm:inline">Preview</span>
+                        </button>
+                        <button
+                          onClick={() => setActiveTab('code')}
+                          className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-all cursor-pointer preview-panel-tab ${activeTab === 'code' ? 'active' : ''}`}
+                        >
+                          <Code size={13} />
+                          <span className="hidden sm:inline">Code</span>
+                        </button>
+                        <button
+                          onClick={() => setActiveTab('diff')}
+                          className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-all cursor-pointer preview-panel-tab ${activeTab === 'diff' ? 'active' : ''}`}
+                        >
+                          <GitCompare size={13} />
+                          <span className="hidden sm:inline">Diff</span>
+                        </button>
+                      </div>
+                    )}
+ 
                     {/* Version history dropdown & file details */}
                     <div className="flex items-center gap-2 text-xs preview-panel-meta relative">
                       <div 
@@ -2474,7 +2642,7 @@ const GenesisApp = () => {
                         <span className="font-semibold">v{activeVersionNumber || 1}</span>
                         <ChevronDown size={10} className={`transition-transform duration-200 ${isVersionDropdownOpen ? 'rotate-180' : ''}`} />
                       </div>
-
+ 
                       {isVersionDropdownOpen && codeVersions.length > 0 && (
                         <>
                           <div 
@@ -2503,14 +2671,14 @@ const GenesisApp = () => {
                           </div>
                         </>
                       )}
-
+ 
                       <span className="hidden sm:inline">·</span>
                       <span className="font-mono text-[11px] hidden sm:inline">
                         {p5Code ? p5Code.split('\n').length : 0} lines · {p5Code ? (p5Code.length / 1024).toFixed(1) : 0} KB
                       </span>
                     </div>
                   </div>
-
+ 
                   {/* Right: Run, Copy & Download tools */}
                   <div className="flex items-center gap-1">
                     <button 
@@ -2537,27 +2705,97 @@ const GenesisApp = () => {
                   </div>
                 </div>
               </div>
-
-              <div className="flex-1 overflow-auto p-4 relative">
+              )}
+ 
+              <div className="flex-1 overflow-hidden relative">
                 {activeTab === 'preview' && (
-                  <div className="h-full">
-                    {p5Code && activeRenderer === 'd3' ? (
-                      <D3Canvas code={p5Code} width={400} height={400} />
-                    ) : p5Code && activeRenderer === 'svg' ? (
-                      <SVGCanvas code={p5Code} width={400} height={400} />
-                    ) : p5Code && activeRenderer === 'mermaid' ? (
-                      <MermaidCanvas code={p5Code} width={400} height={400} />
-                    ) : p5Code ? (
-                      <P5Canvas code={p5Code} width={400} height={400} />
-                    ) : (
-                      <div className="bg-gray-200 h-full flex items-center justify-center rounded-lg">
-                        <div className="text-center text-gray-500">
-                          <Wand2 size={48} className="mx-auto mb-4 opacity-50" />
-                          <p className="text-lg font-semibold">No preview yet</p>
-                          <p className="text-sm">Ask AI to create something visual!</p>
-                        </div>
-                      </div>
+                  <div 
+                    ref={previewViewportRef}
+                    className="w-full h-full relative overflow-hidden select-none bg-slate-900/50 dark:bg-black/35 rounded-lg"
+                  >
+                    {/* Floating Zoom & Pan Controls */}
+                    <div className="absolute bottom-4 right-4 z-40 flex items-center gap-1 bg-white/90 dark:bg-black/80 border border-slate-200 dark:border-white/10 p-1.5 rounded-xl shadow-lg backdrop-blur-md">
+                      <button
+                        onClick={() => setPanMode(!panMode)}
+                        className={`p-1.5 rounded-lg transition-colors cursor-pointer ${panMode ? 'bg-[#1a6adf] text-white' : 'hover:bg-gray-100 dark:hover:bg-white/10 text-gray-600 dark:text-gray-300'}`}
+                        title={panMode ? "Interactive Mode (Mouse interaction)" : "Pan Mode (Drag to move)"}
+                      >
+                        <Hand size={14} />
+                      </button>
+                      
+                      <span className="w-[1px] h-4 bg-slate-200 dark:bg-white/10 mx-1" />
+
+                      <button
+                        onClick={handleZoomOut}
+                        className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-white/10 text-gray-600 dark:text-gray-300 transition-colors cursor-pointer"
+                        title="Zoom Out"
+                      >
+                        <ZoomOut size={14} />
+                      </button>
+
+                      <span className="text-[10px] font-mono font-bold px-1.5 min-w-[36px] text-center text-gray-600 dark:text-gray-300">
+                        {Math.round(zoom * 100)}%
+                      </span>
+
+                      <button
+                        onClick={handleZoomIn}
+                        className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-white/10 text-gray-600 dark:text-gray-300 transition-colors cursor-pointer"
+                        title="Zoom In"
+                      >
+                        <ZoomIn size={14} />
+                      </button>
+
+                      <span className="w-[1px] h-4 bg-slate-200 dark:bg-white/10 mx-1" />
+
+                      <button
+                        onClick={handleResetZoom}
+                        className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-white/10 text-gray-600 dark:text-gray-300 transition-colors cursor-pointer"
+                        title="Reset Zoom & Pan"
+                      >
+                        <Move size={14} />
+                      </button>
+                    </div>
+
+                    {/* Pan overlay - captures drag events when panMode is active */}
+                    {panMode && (
+                      <div
+                        className="absolute inset-0 z-30 cursor-grab active:cursor-grabbing"
+                        onMouseDown={handleMouseDown}
+                        onMouseMove={handleMouseMove}
+                        onMouseUp={handleMouseUp}
+                        onMouseLeave={handleMouseUp}
+                        onTouchStart={handleTouchStart}
+                        onTouchMove={handleTouchMove}
+                        onTouchEnd={handleMouseUp}
+                      />
                     )}
+
+                    {/* Scaled/Panned Content Wrapper */}
+                    <div
+                      className="w-full h-full flex items-center justify-center origin-center"
+                      style={{
+                        transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+                        transition: isDragging ? 'none' : 'transform 0.15s ease-out',
+                      }}
+                    >
+                      {p5Code && activeRenderer === 'd3' ? (
+                        <D3Canvas code={p5Code} width={400} height={400} />
+                      ) : p5Code && activeRenderer === 'svg' ? (
+                        <SVGCanvas code={p5Code} width={400} height={400} />
+                      ) : p5Code && activeRenderer === 'mermaid' ? (
+                        <MermaidCanvas code={p5Code} width={400} height={400} />
+                      ) : p5Code ? (
+                        <P5Canvas code={p5Code} width={400} height={400} />
+                      ) : (
+                        <div className="bg-gray-200 h-full flex items-center justify-center rounded-lg w-full">
+                          <div className="text-center text-gray-500">
+                            <Wand2 size={48} className="mx-auto mb-4 opacity-50" />
+                            <p className="text-lg font-semibold">No preview yet</p>
+                            <p className="text-sm">Ask AI to create something visual!</p>
+                          </div>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 )}
 
