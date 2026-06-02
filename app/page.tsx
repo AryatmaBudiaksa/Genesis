@@ -109,6 +109,7 @@ const GenesisApp = () => {
   const [attachedImages, setAttachedImages] = useState<ImageAttachment[]>([]);
   const [isUploading, setIsUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const chatInputRef = useRef<HTMLTextAreaElement>(null);
 
   // Zoom & Pan & Fullscreen States
   const [zoom, setZoom] = useState(1);
@@ -1668,8 +1669,9 @@ const GenesisApp = () => {
                               <button
                                 key={index}
                                 onClick={() => {
-                                  handleSendMessage(tool.prompt);
+                                  setInputMessage(tool.prompt);
                                   setIsMobileTemplatesOpen(false);
+                                  setTimeout(() => chatInputRef.current?.focus(), 50);
                                 }}
                                 className="w-full flex items-center gap-3 px-3 py-2.5 text-left text-xs font-medium text-gray-700 dark:text-gray-300 hover:bg-[#1a6adf]/10 dark:hover:bg-white/5 rounded-lg transition-colors cursor-pointer"
                               >
@@ -1700,6 +1702,7 @@ const GenesisApp = () => {
                         </div>
                       )}
                       <textarea
+                        ref={chatInputRef}
                         value={inputMessage}
                         onChange={(e) => setInputMessage(e.target.value)}
                         onKeyDown={(e) => {
@@ -1794,7 +1797,10 @@ const GenesisApp = () => {
                         return (
                           <button
                             key={index}
-                            onClick={() => handleSendMessage(tool.prompt)}
+                            onClick={() => {
+                              setInputMessage(tool.prompt);
+                              setTimeout(() => chatInputRef.current?.focus(), 50);
+                            }}
                             className="flex items-center gap-1.5 suggestion-pill rounded-full px-3 py-1 text-xs font-medium transition-all duration-150 active:scale-95 shadow-sm hover:-translate-y-0.5 cursor-pointer"
                           >
                             <Icon size={13} className="stroke-[1.8] flex-shrink-0" />
